@@ -9,8 +9,8 @@
   <a href="#-accuracy-exact-mode"><b>Accuracy</b></a> ·
   <a href="#-quick-start"><b>Quick Start</b></a> ·
   <a href="WINDOWS_GUIDE.md"><b>Windows Guide</b></a> ·
-  <a href="KERNELS_AND_CHANGES.md"><b>Kernels</b></a> ·
-  <a href="#-license--credits"><b>Credits</b></a>
+  <a href="WINDOWS_AGENT_SETUP.md"><b>Agent Guide</b></a> ·
+  <a href="KERNELS_AND_CHANGES.md"><b>Kernels</b></a>
 </p>
 
 <p align="center">
@@ -30,10 +30,10 @@
   <img src="docs/assets/windows-7900xtx-exact-vs-fast.svg" alt="Exact Mode vs Fast Mode: 244.6 tok/s default with 160/160 restart parity up to 1M vs 321.5 tok/s optional Fast Mode" width="100%" />
 </p>
 
-**Update (2026-12-14):** The template is now **bit-exact by default** (`244.6 tok/s`, `160/160` identical after restarts up to `1M`), with **Fast Mode optional** (`321.5 tok/s`, ~31% faster, same model intelligence).
-
 <details>
-<summary><b>Comparison table, why Fast Mode varies &amp; the 7 Exact Mode switches</b></summary>
+<summary><b>📊 Exact vs. Fast table &amp; plain-English explanation (speed vs. exactness)</b></summary>
+
+**Update (2026-12-14):** Earlier accuracy checks ran with the audit tool's repeat switches turned on, while the template left them off. A new 20-repeat & restart benchmark showed that without them, the exact same prompt can flip a few words between runs or after a restart — especially at `1M` max context. The template is now **bit-exact by default**, with **Fast Mode optional**.
 
 | 1M max context · DFlash2 on · greedy | Exact Mode *(default)* | Fast Mode *(optional)* |
 | :--- | :---: | :---: |
@@ -46,6 +46,11 @@
 **Speed vs. exactness — what you actually gain or lose:**
 - **Why Fast Mode is ~31% faster:** It packs as many experts into free VRAM as fit at that moment, dynamically swaps hot experts in and out, and lets the CPU help read prompts. That changes floating-point addition order slightly from run to run, so a near-tie word can flip. **Model intelligence is the same** for everyday chat and coding — it just isn't word-for-word identical across restarts.
 - **Why Exact Mode (default) is ~24% slower:** It locks VRAM expert slots to a fixed count (`9,000`, or `8,000` above 256K max context) and turns off dynamic expert swapping and CPU prompt sharing so the math runs in the exact same order every time — giving **100% identical replies** even across restarts up to **1M (`987K`)** context.
+
+</details>
+
+<details>
+<summary><b>⚙️ The 7 Exact Mode switches &amp; how to toggle Fast Mode</b></summary>
 
 - **The 7 Exact Mode switches (enabled in `config-template-256k-bf16.json` by default):**
   - `args`: `"--pcie-frac", "0", "--adapt-swaps", "0"`
@@ -64,10 +69,10 @@
   <img src="docs/assets/windows-7900xtx-engines-128k.svg" alt="Local 128K Engine Check: This fork 179.6 tok/s vs 6 other Windows engines" width="100%" />
 </p>
 
-*Quick one-PC Windows baseline (`128K` max context, no drafter, thinking off, greedy, BetterBench `0.6.1`, 20 passes). Other engines ran on their default settings — not individually tuned. Linux-only engines (`vLLM`, `SGLang`) were not tested.*
-
 <details>
-<summary><b>Full 128K engine check table (BetterBench score, TTFT, 2K / 25K / 89K prompt reads)</b></summary>
+<summary><b>📊 Full 128K engine check table (BetterBench score, first token, 2K / 25K / 89K reads)</b></summary>
+
+A quick one-PC test, not a full shoot-out. The AI found and set up the engines it could run on Windows on this PC and ran each with its default settings: **128K max context, no drafter, thinking off, greedy, BetterBench 0.6.1 decode, 20 passes**. With only one PC and limited time I couldn't tune the others or try my tweaks on them, so these are not their best results. Linux-only engines (`vLLM`, `SGLang`) were not tested.
 
 | Engine | tok/s (median) | BetterBench score | First token | Prompt read 2K / 25K / 89K (tok/s) | Same reply, 20 repeats |
 | :--- | ---: | ---: | ---: | ---: | :---: |
@@ -87,20 +92,12 @@
 
 ## ⚡ Benchmarks
 
-*Fast Mode runs on Windows 10 (RX 7900 XTX OC/UV water loop · 9800X3D · 64 GB DDR5 · `UD-IQ4_XS` · BF16 `STRATA_HC_Q8=0` · `--kv int8` · thinking off). Exact Mode writes ~24% slower on short chats; not directly comparable with Carnelian's Linux table (different quant, OC/water GPU, prompts).*
-
 <p align="center">
-  <img src="docs/assets/windows-7900xtx-betterbench.svg" alt="BetterBench 0.6.1 Dashboard: DFlash2 Q8 286.3 tok/s vs MTP 5 270.8 tok/s" width="100%" />
+  <img src="docs/assets/windows-7900xtx-benchmarks-summary.svg" alt="Fast Mode Benchmarks: BetterBench 0.6.1 (286.3 DFlash2 / 270.8 MTP 5) and Short to 500K Long-Context Sweep" width="100%" />
 </p>
-
-<p align="center">
-  <img src="docs/assets/windows-7900xtx-benchmarks.svg" alt="Long-Context Sweep Dashboard from Short to 500K" width="100%" />
-</p>
-
-*DFlash2 Q8 wins short chats, JSON, math & code; MTP 5 wins reasoning, prose & 25K–500K long context.*
 
 <details>
-<summary><b>Raw benchmark tables (BetterBench 8-category, 2K–64K cold prefill &amp; Short–500K sweep)</b></summary>
+<summary><b>📊 Raw benchmark tables (BetterBench 8-category, 2K–64K prefill &amp; Short–500K sweep)</b></summary>
 
 #### BetterBench 0.6.1 (temp `0.7`, top-p `0.95`, top-k `20`, cold cache, 20 passes/category)
 
@@ -140,12 +137,12 @@
 | **250K** | 256K | **6,538** *(38.1 s)* | **163** *(158–168)* | **184** *(170–197)* | **134** |
 | **500K** | 512K | **5,709** *(87.4 s)* | **147** *(143–150)* | **160** *(141–179)* | **117** |
 
-*\* Short/25K/89K MTP 5 from earlier pass; 250K/500K live.*
+*\* Short/25K/89K MTP 5 from earlier pass; 250K/500K live. Not directly comparable with Carnelian's Linux table (different quant `UD-IQ4_XS` vs `IQ3_S`, different prompts, OC/water-cooled GPU — stock cards will sit slightly lower — full BF16, and `STRATA_GDN_CHUNKED=1`). No Linux run was made on this PC.*
 
 </details>
 
 <details>
-<summary><b>Full Test PC specs, OC/cooling tuning &amp; VRAM / RAM footprint</b></summary>
+<summary><b>🖥️ Test PC specs, OC/cooling tuning &amp; VRAM / RAM footprint</b></summary>
 
 #### Hardware & Tuning
 | Component | Spec |
@@ -172,30 +169,16 @@ Windows automatically keeps **1,280 MiB** of VRAM free so the display driver nev
 
 ---
 
-## 🧩 What's in This Fork
-
-| Area | What Changed | Effect |
-| :--- | :--- | :--- |
-| **Decode Kernels** | Fused 7900 XTX launches (`STRATA_XTX_FUSE=169225346`), device hits, `FLUSH_US=100` ([routhjim `xtx-qwen4`](https://github.com/routhjim/Strata/tree/xtx-qwen4)) | Removes Windows WDDM launch & 2 ms poll stalls |
-| **BF16 Layer Link** | In-flight BF16 hyper-connection read (`rdna_gr.cu`, default with `STRATA_HC_Q8=0`) | Faster exact BF16 read with zero 8-bit drift |
-| **Long-Context QSA** | Exact two-pass block scorer + split/sample top-k on HIP RDNA3 | 250K prefill `40.2 → 38.1 s` (**-5.3%**), plain decode `+6.0%` |
-| **Repeatability Fix** | `STRATA_RDNA_OFF=1024` in `rdna_mmvq.cu` + 7 exact-mode defaults | 100% identical replies across restarts up to `1M` |
-| **Windows Kit** | [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md), [`WINDOWS_AGENT_SETUP.md`](WINDOWS_AGENT_SETUP.md), [`build-windows-template.bat`](build-windows-template.bat), [`config-template-256k-bf16.json`](config-template-256k-bf16.json) | Clean no-admin build, agent runbook & local-only (`127.0.0.1`) setup |
-
-Full kernel details, kept/dropped switches, and rollback steps: **[`KERNELS_AND_CHANGES.md`](KERNELS_AND_CHANGES.md)**.
-
----
-
 ## 🎯 Accuracy (exact mode)
 
 <p align="center">
   <img src="docs/assets/windows-7900xtx-accuracy.svg" alt="Accuracy and Bit-Exact Verification Gate: 0.000 KL, 44/44 parity, 160/160 restart exact up to 1M, 20/20 DFlash2 on vs off" width="100%" />
 </p>
 
-Every kept speedup passed our automated AI test gate with **zero measured drift** vs turning it off *(measured on this PC — not a personal guarantee across all systems)*.
-
 <details>
-<summary><b>Full verification checklist (parity, logits, needles &amp; restart checks)</b></summary>
+<summary><b>✅ Full verification checklist (parity, logits, needles &amp; restart checks)</b></summary>
+
+Every kept speedup passed our automated AI test gate with **zero measured drift** vs turning it off *(measured on this PC — not a personal guarantee across all systems)*:
 
 - ✅ **`44 / 44`** greedy replies identical at both **256K** and **512K**
 - ✅ **`0.000 KL`** & **`0`** max first-token logit diff up to **500K**
@@ -207,7 +190,7 @@ Every kept speedup passed our automated AI test gate with **zero measured drift*
 </details>
 
 <details>
-<summary><b>Want even more speed? Faster non-exact options tested &amp; left off (with KL drift)</b></summary>
+<summary><b>🧪 Faster non-exact options tested &amp; dropped (with measured KL drift)</b></summary>
 
 Several options tested **faster** than this exact setup, but were left off or dropped because they pushed outputs off strict bit-exactness:
 - `STRATA_HC_Q8=1` (Carnelian's default 8-bit link): slightly faster without drafting; changed `148 / 5,049` (2.9%) top word picks vs BF16 (mean KL `0.0146`, worst `1.40`)
@@ -223,13 +206,27 @@ See [`KERNELS_AND_CHANGES.md`](KERNELS_AND_CHANGES.md) for the complete list.
 
 ---
 
+## 🧩 What's in This Fork
+
+| Area | What Changed | Effect |
+| :--- | :--- | :--- |
+| **Decode Kernels** | Fused 7900 XTX launches (`STRATA_XTX_FUSE=169225346`), device hits, `FLUSH_US=100` ([routhjim `xtx-qwen4`](https://github.com/routhjim/Strata/tree/xtx-qwen4)) | Removes Windows WDDM launch & 2 ms poll stalls |
+| **BF16 Layer Link** | In-flight BF16 hyper-connection read (`rdna_gr.cu`, default with `STRATA_HC_Q8=0`) | Faster exact BF16 read with zero 8-bit drift |
+| **Long-Context QSA** | Exact two-pass block scorer + split/sample top-k on HIP RDNA3 | 250K prefill `40.2 → 38.1 s` (**-5.3%**), plain decode `+6.0%` |
+| **Repeatability Fix** | `STRATA_RDNA_OFF=1024` in `rdna_mmvq.cu` + 7 exact-mode defaults | 100% identical replies across restarts up to `1M` |
+| **Windows Kit** | [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md), [`WINDOWS_AGENT_SETUP.md`](WINDOWS_AGENT_SETUP.md), [`build-windows-template.bat`](build-windows-template.bat), [`config-template-256k-bf16.json`](config-template-256k-bf16.json) | Clean no-admin build, agent runbook & local-only (`127.0.0.1`) setup |
+
+Full kernel details, kept/dropped switches, and rollback steps: **[`KERNELS_AND_CHANGES.md`](KERNELS_AND_CHANGES.md)**.
+
+---
+
 ## 🚀 Quick Start
 
 <p align="center">
   <img src="docs/assets/windows-7900xtx-quickstart.svg" alt="Quick Start: Clone windows-7900xtx, Build with build-windows-template.bat, Pack model via AGENT_SETUP.md, Run config-template-256k-bf16.json" width="100%" />
 </p>
 
-Full step-by-step instructions (including optional **MTP 5** & **Fast Mode**): **[`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md)** · Using an AI coding agent? Use **[`WINDOWS_AGENT_SETUP.md`](WINDOWS_AGENT_SETUP.md)**.
+**Human guide:** [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md) *(includes optional MTP 5 & Fast Mode)* · **AI Agent guide:** [`WINDOWS_AGENT_SETUP.md`](WINDOWS_AGENT_SETUP.md)
 
 ```powershell
 git clone -b windows-7900xtx https://github.com/DovaSinS/Carnelian.git C:\AI\Carnelian
