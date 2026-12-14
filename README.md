@@ -4,13 +4,12 @@
 
 <p align="center">
   <a href="#-exact-vs-fast-mode"><b>Exact vs. Fast</b></a> ·
-  <a href="#-engine-comparison"><b>Engine Check</b></a> ·
+  <a href="#-engine-comparison"><b>Engines</b></a> ·
   <a href="#-benchmarks"><b>Benchmarks</b></a> ·
-  <a href="#-whats-in-this-fork"><b>What's New</b></a> ·
   <a href="#-accuracy-exact-mode"><b>Accuracy</b></a> ·
   <a href="#-quick-start"><b>Quick Start</b></a> ·
   <a href="WINDOWS_GUIDE.md"><b>Windows Guide</b></a> ·
-  <a href="KERNELS_AND_CHANGES.md"><b>Kernels &amp; Changes</b></a> ·
+  <a href="KERNELS_AND_CHANGES.md"><b>Kernels</b></a> ·
   <a href="#-license--credits"><b>Credits</b></a>
 </p>
 
@@ -19,9 +18,16 @@
   Base patch: <a href="https://github.com/DovaSinS/Carnelian/commit/a69d308"><code>a69d308</code></a> on <code>b6f15be</code> (+ <code>STRATA_RDNA_OFF</code> &amp; exact-mode defaults) · Shared upstream in <a href="https://github.com/android-imdad/Carnelian/issues/10"><b>Carnelian Issue #10</b></a>.
 </p>
 
+> [!NOTE]
+> **Other AMD GPUs on Windows:** This build is tuned for `gfx1100` (RX 7900 XTX), **but the same Windows WDDM stall-fix trick** (fused launches, GPU-side hits, `FLUSH_US=100`) **may be possible to adapt for other AMD / RDNA cards** to cut Windows driver overhead. Untested on other cards — community tests and forks are welcome!
+
+---
+
 > [!TIP]
-> **Why lead with BetterBench weighted median instead of peak numbers?**
-> Single BetterBench runs here peaked at **498.1 tok/s** with DFlash2 Q8 (`json`, multiple passes at `476–498`), **376.5 tok/s** with MTP 5, and **408.3 tok/s** on greedy chat/code. Instead of cherry-picking a ~500 tok/s headline, this page uses 20-pass BetterBench medians across the board (**179.6** at 128K plain, **244.6 / 321.5** Exact/Fast at 1M, and **286.3** DFlash2 / **270.8** MTP 5 weighted median in Benchmarks) for honest real-world scores.
+> **Why lead with 20-pass medians instead of peak bursts?**
+> Single runs peaked at **498.1 tok/s** (DFlash2 JSON), **376.5 tok/s** (MTP 5), and **408.3 tok/s** (greedy chat/code). We lead with 20-pass medians (**244.6 Exact / 321.5 Fast** at 1M, **179.6** at 128K plain, **286.3** BetterBench) for honest real-world numbers.
+
+---
 
 > [!IMPORTANT]
 > **Experimental Sandbox · AI-Built & AI-Tested (Use at Your Own Risk)**
