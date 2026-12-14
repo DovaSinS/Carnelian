@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 250" width="1200" height="250" role="img" aria-label="Key Notes: Adaptable Windows WDDM fix for other AMD GPUs, 20-pass medians vs 498.1 peak, and Experimental AI-built sandbox disclaimer">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="100%" stop-color="#141a23"/>
+    </linearGradient>
+    <linearGradient id="accentLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .lbl { font-size: 11px; font-weight: 800; letter-spacing: 0.7px; }
+      .htitle { font-size: 18px; font-weight: 800; fill: #f0f6fc; letter-spacing: -0.2px; }
+      .body { font-size: 13px; font-weight: 400; fill: #9fb0c3; }
+      .hi { font-weight: 700; fill: #e6edf3; }
+    </style>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="248" rx="16" fill="url(#bg)" stroke="#30363d" stroke-width="2"/>
+  <rect x="42" y="18" width="1116" height="3" rx="1.5" fill="url(#accentLine)" opacity="0.85"/>
+
+  <!-- Card 1: Other AMD GPUs -->
+  <g class="f">
+    <rect x="42" y="34" width="356" height="196" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
+    <rect x="42" y="34" width="356" height="4" rx="2" fill="#38bdf8"/>
+    <text x="62" y="60" class="lbl" fill="#7dd3fc">OTHER AMD GPUS · WDDM TRICK</text>
+    <text x="62" y="88" class="htitle">Adaptable WDDM Fix</text>
+    <text x="62" y="116" class="body">Tuned for <tspan class="hi">RX 7900 XTX (gfx1100)</tspan>.</text>
+    <text x="62" y="138" class="body">Fused launches, GPU hits &amp; FLUSH_US=100</text>
+    <text x="62" y="160" class="body">may help other AMD / RDNA cards cut</text>
+    <text x="62" y="182" class="body">Windows WDDM stalls (untested).</text>
+    <text x="62" y="208" class="body"><tspan class="hi">Community tests &amp; forks welcome!</tspan></text>
+  </g>
+
+  <!-- Card 2: Honest Benchmarks -->
+  <g class="f">
+    <rect x="422" y="34" width="356" height="196" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
+    <rect x="422" y="34" width="356" height="4" rx="2" fill="#10b981"/>
+    <text x="442" y="60" class="lbl" fill="#6ee7b7">HONEST BENCHMARKS</text>
+    <text x="442" y="88" class="htitle">20-Pass Medians First</text>
+    <text x="442" y="116" class="body">Single runs peaked at <tspan class="hi">498.1</tspan> (JSON),</text>
+    <text x="442" y="138" class="body"><tspan class="hi">408.3</tspan> (greedy) &amp; <tspan class="hi">376.5 tok/s</tspan> (MTP 5).</text>
+    <text x="442" y="160" class="body">We lead with 20-pass medians:</text>
+    <text x="442" y="182" class="body"><tspan class="hi">244.6 Exact · 321.5 Fast · 179.6 Plain</tspan>.</text>
+    <text x="442" y="208" class="body">Measured with BetterBench 0.6.1.</text>
+  </g>
+
+  <!-- Card 3: Experimental Sandbox -->
+  <g class="f">
+    <rect x="802" y="34" width="356" height="196" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
+    <rect x="802" y="34" width="356" height="4" rx="2" fill="#f59e0b"/>
+    <text x="822" y="60" class="lbl" fill="#fcd34d">EXPERIMENTAL SANDBOX</text>
+    <text x="822" y="88" class="htitle">AI-Built · Use at Own Risk</text>
+    <text x="822" y="116" class="body">Shared as-is from one Windows 10 PC</text>
+    <text x="822" y="138" class="body">(no active maintenance; issues checked).</text>
+    <text x="822" y="160" class="body">Built &amp; tested with <tspan class="hi">Claude Code &amp;</tspan></text>
+    <text x="822" y="182" class="body"><tspan class="hi">Antigravity</tspan>. "Bit-exact" = automated</text>
+    <text x="822" y="208" class="body">tests here, not a universal guarantee.</text>
+  </g>
+</svg>

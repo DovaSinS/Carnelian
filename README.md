@@ -18,22 +18,9 @@
   Built on Carnelian <code>b6f15be</code> · Shared upstream in <a href="https://github.com/android-imdad/Carnelian/issues/10"><b>Carnelian Issue #10</b></a>.
 </p>
 
-> [!NOTE]
-> **Other AMD GPUs on Windows:** This build is tuned for `gfx1100` (RX 7900 XTX), **but the same Windows WDDM stall-fix trick** (fused launches, GPU-side hits, `FLUSH_US=100`) **may be possible to adapt for other AMD / RDNA cards** to cut Windows driver overhead. Untested on other cards — community tests and forks are welcome!
-
----
-
-> [!TIP]
-> **Why lead with 20-pass medians instead of peak bursts?**
-> Single runs peaked at **498.1 tok/s** (DFlash2 JSON), **376.5 tok/s** (MTP 5), and **408.3 tok/s** (greedy chat/code). We lead with 20-pass medians (**244.6 Exact / 321.5 Fast** at 1M, **179.6** at 128K plain, **286.3** BetterBench) for honest real-world numbers.
-
----
-
-> [!IMPORTANT]
-> **Experimental Sandbox · AI-Built & AI-Tested (Use at Your Own Risk)**
-> - **Sandbox release:** Shared as-is from one Windows 10 PC — likely no major updates or active maintenance, though **issues will be looked at**.
-> - **AI-built & AI-tested:** Code edits, builds, and checks were done with **Claude Code** & **Antigravity** and measured with [BetterBench 0.6.1](https://github.com/GGZ14/BetterBench).
-> - **No personal guarantee:** "Bit-exact" reflects what the automated AI tests measured on this PC, not a guarantee across every prompt or system. Community testers and forks are welcome!
+<p align="center">
+  <img src="docs/assets/windows-7900xtx-notes.svg" alt="Key Notes: Adaptable Windows WDDM fix for other AMD GPUs, 20-pass medians vs 498.1 peak, and Experimental AI-built sandbox disclaimer" width="100%" />
+</p>
 
 ---
 
