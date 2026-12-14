@@ -15,7 +15,7 @@
 
 <p align="center">
   Windows 10/11 bit-exact fork of <a href="https://github.com/android-imdad/Carnelian">Carnelian</a> (<a href="https://github.com/Niko1221/Strata">Strata</a>) for a single <b>AMD RX 7900 XTX (24 GB)</b> running <b>Qwen4-35B-A3B (UD-IQ4_XS)</b> up to <b>1M context</b>, with an optional fast mode.<br/>
-  Base patch: <a href="https://github.com/DovaSinS/Carnelian/commit/a69d308"><code>a69d308</code></a> on <code>b6f15be</code> (+ <code>STRATA_RDNA_OFF</code> &amp; exact-mode defaults) · Shared upstream in <a href="https://github.com/android-imdad/Carnelian/issues/10"><b>Carnelian Issue #10</b></a>.
+  Built on Carnelian <code>b6f15be</code> · Shared upstream in <a href="https://github.com/android-imdad/Carnelian/issues/10"><b>Carnelian Issue #10</b></a>.
 </p>
 
 > [!NOTE]
