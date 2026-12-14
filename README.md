@@ -100,20 +100,22 @@
 
 ## ⚡ Benchmarks
 
-> Speed tables below are **fast mode** (measured before the exact-mode settings were added). Exact mode writes about 24% slower on short chats.
-
-*Test PC: RX 7900 XTX (OC/UV, custom water loop) · Ryzen 7 9800X3D (-10 CO) · 64 GB DDR5-6000 · Windows 10 · `UD-IQ4_XS` · `STRATA_HC_Q8=0` (BF16) · `--kv int8` · thinking off.*
-
-### BetterBench 0.6.1 (Standard Profile, Batch = 1)
+*Fast Mode runs on Windows 10 (RX 7900 XTX OC/UV water loop · 9800X3D · 64 GB DDR5 · `UD-IQ4_XS` · BF16 `STRATA_HC_Q8=0` · `--kv int8` · thinking off). Exact Mode writes ~24% slower on short chats; not directly comparable with Carnelian's Linux table (different quant, OC/water GPU, prompts).*
 
 <p align="center">
   <img src="docs/assets/windows-7900xtx-betterbench.svg" alt="BetterBench 0.6.1 Dashboard: DFlash2 Q8 286.3 tok/s vs MTP 5 270.8 tok/s" width="100%" />
 </p>
 
-*Local OpenAI server · temp `0.7`, top-p `0.95`, top-k `20` · cold cache (nonce) · 20 passes/category · `0` reasoning tokens. **Weighted Median: 286.3 tok/s (DFlash2 Q8) · 270.8 tok/s (MTP 5) · Peaks up to 498.1 tok/s on JSON.***
+<p align="center">
+  <img src="docs/assets/windows-7900xtx-benchmarks.svg" alt="Long-Context Sweep Dashboard from Short to 500K" width="100%" />
+</p>
+
+*DFlash2 Q8 wins short chats, JSON, math & code; MTP 5 wins reasoning, prose & 25K–500K long context.*
 
 <details>
-<summary><b>Full 8-category BetterBench 0.6.1 table &amp; cold prompt reading sweep (2K – 64K)</b></summary>
+<summary><b>Raw benchmark tables (BetterBench 8-category, 2K–64K cold prefill &amp; Short–500K sweep)</b></summary>
+
+#### BetterBench 0.6.1 (temp `0.7`, top-p `0.95`, top-k `20`, cold cache, 20 passes/category)
 
 | Category | DFlash2 Q8 (tok/s) | MTP 5 (tok/s) | DFlash2 TTFT / p99 | MTP 5 TTFT / p99 |
 | :--- | ---: | ---: | ---: | ---: |
@@ -129,6 +131,8 @@
 
 *Category weights: code 0.30, reasoning 0.20, prose 0.15, json 0.15, file_edit 0.10, summarization 0.10.*
 
+#### Cold Prompt Reading Sweep (2K – 64K)
+
 | Target Depth | Prompt Tokens (med) | Prefill Median (tok/s) | TTFT p50 |
 | :---: | ---: | ---: | ---: |
 | ~2K | 1,531 | **4,020.9** | 378.7 ms |
@@ -137,19 +141,7 @@
 | ~32K | 23,624 | **6,595.0** | 3,591.6 ms |
 | ~64K | 47,064 | **6,710.2** | 7,024.0 ms |
 
-</details>
-
-### Long-Context Sweep (Short to 500K)
-
-<p align="center">
-  <img src="docs/assets/windows-7900xtx-benchmarks.svg" alt="Long-Context Sweep Dashboard from Short to 500K" width="100%" />
-</p>
-
-- **Takeaway:** **DFlash2 Q8** wins short chats, JSON, math, and code; **MTP 5** wins reasoning, prose, and **every long context from 25K to 500K** (all needles `24K–500K` PASS).
-- **Comparison note:** Not directly comparable with Carnelian's Linux table (different quant `UD-IQ4_XS` vs `IQ3_S`, different prompts, OC/water-cooled GPU — stock cards will sit slightly lower — full BF16, and `STRATA_GDN_CHUNKED=1`). No Linux run was made on this PC.
-
-<details>
-<summary><b>Long-Context Sweep table (Short to 500K)</b></summary>
+#### Long-Context Sweep (Short to 500K)
 
 *Each reply column tests one mode: **With DFlash2** (DFlash2 on), **With MTP 5** (MTP 5 on, `STRATA_XTX_FUSE=169225858`), or **Plain — Both Off** (no drafter).*
 
