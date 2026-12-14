@@ -18,9 +18,9 @@
   Built on Carnelian <code>b6f15be</code> · Shared upstream in <a href="https://github.com/android-imdad/Carnelian/issues/10"><b>Carnelian Issue #10</b></a>.
 </p>
 
-<p align="center">
-  <img src="docs/assets/windows-7900xtx-notes.svg" alt="Key Notes: Adaptable Windows WDDM fix for other AMD GPUs, 20-pass medians vs 498.1 peak, and Experimental AI-built sandbox disclaimer" width="100%" />
-</p>
+- **Other AMD GPUs (WDDM fix):** Tuned for `gfx1100` (RX 7900 XTX), **but the same Windows WDDM stall-fix trick** (fused launches, GPU-side hits, `FLUSH_US=100`) may be adaptable to other AMD / RDNA cards to cut driver overhead *(untested on other cards — forks & tests welcome)*.
+- **Why 20-pass medians instead of peak bursts:** Single runs peaked at **498.1 tok/s** (DFlash2 JSON), **408.3 tok/s** (greedy chat/code), and **376.5 tok/s** (MTP 5); we lead with 20-pass [BetterBench 0.6.1](https://github.com/GGZ14/BetterBench) medians for honest everyday numbers.
+- **Experimental sandbox (use at your own risk):** Shared as-is from one Windows 10 PC, built & tested with **Claude Code** & **Antigravity**. "Bit-exact" reflects automated tests on this PC, not a universal guarantee.
 
 ---
 
@@ -171,23 +171,11 @@ Windows automatically keeps **1,280 MiB** of VRAM free so the display driver nev
 
 ## 🎯 Accuracy (exact mode)
 
-<p align="center">
-  <img src="docs/assets/windows-7900xtx-accuracy.svg" alt="Accuracy and Bit-Exact Verification Gate: 0.000 KL, 44/44 parity, 160/160 restart exact up to 1M, 20/20 DFlash2 on vs off" width="100%" />
-</p>
-
-<details>
-<summary><b>✅ Full verification checklist (parity, logits, needles &amp; restart checks)</b></summary>
-
 Every kept speedup passed our automated AI test gate with **zero measured drift** vs turning it off *(measured on this PC — not a personal guarantee across all systems)*:
 
-- ✅ **`44 / 44`** greedy replies identical at both **256K** and **512K**
-- ✅ **`0.000 KL`** & **`0`** max first-token logit diff up to **500K**
-- ✅ **Needles PASS** at `24K`, `85K`, `250K`, and `500K` (`7429`) · **`8 / 8`** fact checks
-- ✅ **`0 / 2.33M`** QSA queries differed at 250K · **`43 / 43`** clean-rebuild parity match
-- ✅ **Same reply after a restart** at `250K`, `500K`, and `1M` (`987K`-token prompt) with DFlash2 on · **`160 / 160`** short replies
-- ✅ **DFlash2 on** gives the same replies as **DFlash2 off** (`20 / 20`) with `STRATA_RDNA_OFF=1024`, at no speed cost
-
-</details>
+- ✅ **Logit & kernel parity:** **`0.000 KL`** & `0` max logit diff up to `500K` · **`44 / 44`** greedy replies identical at `256K` & `512K` · **`0 / 2.33M`** QSA queries differed at `250K` · **`43 / 43`** clean-rebuild match
+- ✅ **Restart & drafter parity:** **`160 / 160`** short replies and **`250K` / `500K` / `1M`** (`987K`) exact after restart · **`20 / 20`** DFlash2 on = off with `STRATA_RDNA_OFF=1024` (0% speed cost)
+- ✅ **Long-context checks:** **Needles PASS** at `24K`, `85K`, `250K`, and `500K` (`7429`) · **`8 / 8`** fact checks
 
 <details>
 <summary><b>🧪 Faster non-exact options tested &amp; dropped (with measured KL drift)</b></summary>
@@ -222,10 +210,6 @@ Full kernel details, kept/dropped switches, and rollback steps: **[`KERNELS_AND_
 
 ## 🚀 Quick Start
 
-<p align="center">
-  <img src="docs/assets/windows-7900xtx-quickstart.svg" alt="Quick Start: Clone windows-7900xtx, Build with build-windows-template.bat, Pack model via AGENT_SETUP.md, Run config-template-256k-bf16.json" width="100%" />
-</p>
-
 **Human guide:** [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md) *(includes optional MTP 5 & Fast Mode)* · **AI Agent guide:** [`WINDOWS_AGENT_SETUP.md`](WINDOWS_AGENT_SETUP.md)
 
 ```powershell
@@ -235,7 +219,7 @@ cd C:\AI\Carnelian
 
 1. **Build:** run [`build-windows-template.bat`](build-windows-template.bat) (space-free path, auto-downloads ROCm wheels, no admin or HIP SDK needed).
 2. **Prepare model:** follow Carnelian's [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md) (sections 3 & 4).
-3. **Run locally:** update paths in [`config-template-256k-bf16.json`](config-template-256k-bf16.json) (local-only `127.0.0.1:8080`, exact mode on by default) and start the server.
+3. **Run locally:** update paths & GPU index (`0`, or `1` with an enabled Ryzen iGPU) in [`config-template-256k-bf16.json`](config-template-256k-bf16.json) (local-only `127.0.0.1:8080`, Exact Mode on by default) and start the server.
 
 <details>
 <summary><b>🤖 Copy-paste prompt for Claude Code / Antigravity / AI coding agents</b></summary>
