@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Carnelian Windows RX 7900 XTX Kit: 354 tok/s short replies, 6,538 tok/s 250K prompt read, 147 tok/s at 500K context, 0.000 KL bit-exact BF16">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Carnelian Windows RX 7900 XTX Kit: 179.6 tok/s 128K local check (no drafter), 244.6 exact / 321.5 fast tok/s at 1M max ctx, 6,843 tok/s 89K prompt read, 160/160 restart exact up to 1M with 0.000 KL">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#0d1117"/>
@@ -43,48 +43,48 @@
     <rect x="140" y="0" width="186" height="24" rx="12" fill="#3b1219" stroke="#ef4444" stroke-width="1"/>
     <text x="233" y="16" text-anchor="middle" class="pill-txt" fill="#fca5a5">RX 7900 XTX · GFX1100</text>
 
-    <rect x="336" y="0" width="154" height="24" rx="12" fill="#0d2e22" stroke="#10b981" stroke-width="1"/>
-    <text x="413" y="16" text-anchor="middle" class="pill-txt" fill="#6ee7b7">100% BIT-EXACT BF16</text>
+    <rect x="336" y="0" width="206" height="24" rx="12" fill="#0d2e22" stroke="#10b981" stroke-width="1"/>
+    <text x="439" y="16" text-anchor="middle" class="pill-txt" fill="#6ee7b7">BIT-EXACT DEFAULT + FAST</text>
 
-    <rect x="500" y="0" width="154" height="24" rx="12" fill="#2b210e" stroke="#f59e0b" stroke-width="1"/>
-    <text x="577" y="16" text-anchor="middle" class="pill-txt" fill="#fcd34d">AI-BUILT &amp; AI-TESTED</text>
+    <rect x="552" y="0" width="154" height="24" rx="12" fill="#2b210e" stroke="#f59e0b" stroke-width="1"/>
+    <text x="629" y="16" text-anchor="middle" class="pill-txt" fill="#fcd34d">AI-BUILT &amp; AI-TESTED</text>
 
-    <rect x="664" y="0" width="102" height="24" rx="12" fill="#1f242c" stroke="#484f58" stroke-width="1"/>
-    <text x="715" y="16" text-anchor="middle" class="pill-txt" fill="#c9d1d9">MIT LICENSE</text>
+    <rect x="716" y="0" width="102" height="24" rx="12" fill="#1f242c" stroke="#484f58" stroke-width="1"/>
+    <text x="767" y="16" text-anchor="middle" class="pill-txt" fill="#c9d1d9">MIT LICENSE</text>
   </g>
 
   <!-- Title & subtitle -->
   <text x="42" y="112" class="f title">Carnelian · Windows 7900 XTX Kit</text>
-  <text x="42" y="142" class="f sub">Bit-exact Qwen4-35B-A3B (UD-IQ4_XS) decode &amp; 256K–512K long-context speedups on a single 24 GB card</text>
+  <text x="42" y="142" class="f sub">Bit-exact Qwen4-35B-A3B (UD-IQ4_XS) decode &amp; 128K–1M long-context speedups on a single 24 GB card</text>
 
   <!-- 4 stat cards -->
   <g class="f">
     <!-- Card 1 -->
     <rect x="42" y="172" width="264" height="118" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
     <rect x="42" y="172" width="264" height="4" rx="2" fill="#38bdf8"/>
-    <text x="62" y="202" class="card-lbl">BETTERBENCH 0.6.1 (8-CAT)</text>
-    <text x="62" y="244" class="card-val" fill="#38bdf8">286.3 tok/s</text>
-    <text x="62" y="272" class="card-sub">DFlash2 (pk 498) · MTP 5: 270.8</text>
+    <text x="62" y="202" class="card-lbl">128K CHECK · NO DRAFTER</text>
+    <text x="62" y="244" class="card-val" fill="#38bdf8">179.6 tok/s</text>
+    <text x="62" y="272" class="card-sub">vs 132.7 next · 20/20 repeats</text>
 
     <!-- Card 2 -->
     <rect x="326" y="172" width="264" height="118" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
     <rect x="326" y="172" width="264" height="4" rx="2" fill="#f97316"/>
-    <text x="346" y="202" class="card-lbl">250K PROMPT READING</text>
-    <text x="346" y="244" class="card-val" fill="#fb923c">6,538 tok/s</text>
-    <text x="346" y="272" class="card-sub">38.1 s · 163 tok/s replies</text>
+    <text x="346" y="202" class="card-lbl">DFLASH2 · 1M MAX CTX</text>
+    <text x="346" y="244" class="card-val" fill="#fb923c">244.6 / 321.5</text>
+    <text x="346" y="272" class="card-sub">Exact / Fast · 286.3 BB 0.6.1</text>
 
     <!-- Card 3 -->
     <rect x="610" y="172" width="264" height="118" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
     <rect x="610" y="172" width="264" height="4" rx="2" fill="#a78bfa"/>
-    <text x="630" y="202" class="card-lbl">500K CONTEXT TESTED</text>
-    <text x="630" y="244" class="card-val" fill="#c4b5fd">160 tok/s</text>
-    <text x="630" y="272" class="card-sub">MTP 5 · 147 DFlash2 · 5.7K read</text>
+    <text x="630" y="202" class="card-lbl">89K PROMPT READ (128K)</text>
+    <text x="630" y="244" class="card-val" fill="#c4b5fd">6,843 tok/s</text>
+    <text x="630" y="272" class="card-sub">2× Strata · 17× llama.cpp HIP</text>
 
     <!-- Card 4 -->
     <rect x="894" y="172" width="264" height="118" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
     <rect x="894" y="172" width="264" height="4" rx="2" fill="#10b981"/>
-    <text x="914" y="202" class="card-lbl">ACCURACY GATE</text>
-    <text x="914" y="244" class="card-val" fill="#34d399">0.000 KL</text>
-    <text x="914" y="272" class="card-sub">44/44 exact · 24K–500K needles</text>
+    <text x="914" y="202" class="card-lbl">RESTART EXACT GATE</text>
+    <text x="914" y="244" class="card-val" fill="#34d399">160 / 160</text>
+    <text x="914" y="272" class="card-sub">250K–1M restart · 0.000 KL</text>
   </g>
 </svg>

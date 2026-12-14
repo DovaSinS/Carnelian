@@ -42,7 +42,11 @@
   "--lookup-chain",
   "3",
   "--mtp-draft-vocab",
-  "C:\\AI\\Carnelian\\terminal\\data\\draft_vocab_en.bin"
+  "C:\\AI\\Carnelian\\terminal\\data\\draft_vocab_en.bin",
+  "--pcie-frac",
+  "0",
+  "--adapt-swaps",
+  "0"
  ],
  "cwd": "C:\\AI\\Carnelian\\terminal",
  "tokenizer": "C:\\AI\\models\\packs\\qwen4-35b-a3b-ud-iq4_xs\\tokenizer",
@@ -85,6 +89,12 @@
   "STRATA_VERIFY_FLUSH_US": "100",
   "STRATA_FUSE_CONVAB": "1",
   "STRATA_GU_NT512_IQ4": "1",
-  "STRATA_XTX_FUSE": "169225346"
+  "STRATA_XTX_FUSE": "169225346",
+  "STRATA_EXPERT_SLOTS_MAX": "9000",
+  "STRATA_IQ_MT_MIN": "1",
+  "STRATA_SPEC_FIXED": "1",
+  "STRATA_PREFILL_CPU_SHARE": "0",
+  "STRATA_PREFILL_HOST_PLAN": "0",
+  "STRATA_RDNA_OFF": "1024"
  }
 }

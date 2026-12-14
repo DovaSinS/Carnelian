@@ -721,13 +721,25 @@ bool rdna_q6k_enabled() {
     return strata::core::rdna23_active() && !strata::core::rdna23_exact();
 }
 
+// STRATA_RDNA_OFF=<mask> (default 0): turns single rdna_mmvq paths off: 1 q6k, 2 kq (Q4_K/Q5_K/IQ4_XS/IQ3_S), 4 q80 wmma,
+// 8 q80 dpp, 16 q80 seg, 32 seg mix, 64 route + shared, 128 mtp fc, 256 q40 head; kq by type: 512 Q4_K, 1024 Q5_K,
+// 2048 IQ4_XS, 4096 IQ3_S, 8192 other.  The kq kernels are right (host sum, 1e-6) but add in another order than the
+// one-token kernels, and they take only windows of 4+ columns (Q4_K/Q5_K): a 5-token window's rounding then differs
+// from a 1-token window's, and the q8_1 activations grow that into other near-tie picks.  1024 keeps a Q5_K model's
+// windows bit-exact to its 1-token windows (drafter on = off; measured on the 7900 XTX, 2026-12-13)
+static bool rdna_off(int bit) {
+    static const int m = [] { const char* v = std::getenv("STRATA_RDNA_OFF"); return v != nullptr ? std::atoi(v) : 0; }();
+    return (m & bit) != 0;
+}
+
 bool rdna_kq_mmvq(int type, const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, void* stream) {
     return rdna_kq_mmvq2(type, w, xq, y, n_in, n_out, ncols, stream, nullptr, nullptr, 0);
 }
 
 bool rdna_kq_mmvq2(int type, const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, void* stream,
                    const void* w2v, float* y2, int n_out2) {
-    if (!rdna_q6k_enabled() || n_in % QK != 0 || ncols < 1 || ncols > 16) return false;
+    if (!rdna_q6k_enabled() || rdna_off(2) || n_in % QK != 0 || ncols < 1 || ncols > 16) return false;
+    if (rdna_off(type == 12 ? 512 : type == 13 ? 1024 : type == 23 ? 2048 : type == 21 ? 4096 : 8192)) return false;
     if (w2v != nullptr && n_out % 8 != 0) return false;
     const auto* wb = static_cast<const uint8_t*>(w);
     const auto* w2 = static_cast<const uint8_t*>(w2v);
@@ -776,7 +788,7 @@ bool rdna_q6k_mmvq(const void* w, const void* xq, float* y, int n_in, int n_out,
 
 bool rdna_q6k_mmvq2(const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, void* stream,
                     const void* w2v, float* y2, int n_out2) {
-    if (!rdna_q6k_enabled() || n_in % QK != 0 || ncols < 1 || ncols > 16) return false;
+    if (!rdna_q6k_enabled() || rdna_off(1) || n_in % QK != 0 || ncols < 1 || ncols > 16) return false;
     if (w2v != nullptr && n_out % 8 != 0) return false;
     const auto* wb = static_cast<const uint8_t*>(w);
     const auto* w2 = static_cast<const uint8_t*>(w2v);
@@ -804,7 +816,7 @@ bool rdna_q6k_mmvq2(const void* w, const void* xq, float* y, int n_in, int n_out
 }
 
 bool rdna_q80_wmma_mmvq(const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, void* stream) {
-    if (!rdna_q6k_enabled()) return false;
+    if (!rdna_q6k_enabled() || rdna_off(4)) return false;
     static const bool wmma_dec_off = [] {
         const char* v = std::getenv("STRATA_RDNA_Q80_WMMA");
         return v != nullptr && v[0] == '0';
@@ -821,7 +833,7 @@ bool rdna_q80_wmma_mmvq(const void* w, const void* xq, float* y, int n_in, int n
 }
 
 bool rdna_mtp_fc(const void* we, const void* wh, const void* xe, const void* xh, float* out, int n, int hc, int n_tok, void* stream) {
-    if (!rdna_q6k_enabled() || hc != 4 || n % 256 != 0 || n_tok < 1 || n_tok > 8) return false;
+    if (!rdna_q6k_enabled() || rdna_off(128) || hc != 4 || n % 256 != 0 || n_tok < 1 || n_tok > 8) return false;
     const auto *e = static_cast<const Q80*>(we), *h = static_cast<const Q80*>(wh);
     const auto *qe = static_cast<const Q81*>(xe), *qh = static_cast<const Q81*>(xh);
     cudaStream_t s = (cudaStream_t) stream;
@@ -834,7 +846,7 @@ bool rdna_mtp_fc(const void* we, const void* wh, const void* xe, const void* xh,
     return true;
 }
 bool rdna_q40_head(const void* w, const void* xq, float* y, int n_in, int n_out, void* stream) {
-    if (!rdna_q6k_enabled() || n_in != 2048 || n_out < 1) return false;
+    if (!rdna_q6k_enabled() || rdna_off(256) || n_in != 2048 || n_out < 1) return false;
     rdna_q40_head_kernel<<<(unsigned) ((n_out + 31) / 32), 256, 0, (cudaStream_t) stream>>>(static_cast<const uint8_t*>(w),
                                                                                              static_cast<const Q81*>(xq), y, n_out);
     return true;
@@ -842,7 +854,7 @@ bool rdna_q40_head(const void* w, const void* xq, float* y, int n_in, int n_out,
 
 bool rdna_q80_seg_mmvq(const void* const* w, float* const* y, const int* n_out, int nseg, const void* xq, int n_in, int ncols,
                        void* stream) {
-    if (!rdna_q6k_enabled() || nseg < 1 || nseg > 3 || ncols < 1 || ncols > 8 || n_in <= 0 || (n_in % 256) != 0) return false;
+    if (!rdna_q6k_enabled() || rdna_off(16) || nseg < 1 || nseg > 3 || ncols < 1 || ncols > 8 || n_in <= 0 || (n_in % 256) != 0) return false;
     const Q80* wb[3] = {nullptr, nullptr, nullptr};
     float* yb[3] = {nullptr, nullptr, nullptr};
     int n[3] = {0, 0, 0};
@@ -868,7 +880,7 @@ bool rdna_q80_seg_mmvq(const void* const* w, float* const* y, const int* n_out, 
 bool rdna_route_shared(const float* x, int n_in, const uint16_t* w_router, float* logits, int n_expert, const uint16_t* w_gate_inp,
                        float* sg, const void* xq, const void* w_gate, const void* w_up, float* gate, float* up, int n_ff, int ncols,
                        void* stream) {
-    if (!rdna_q6k_enabled() || ncols < 1 || ncols > 8 || n_in <= 0 || (n_in % 256) != 0 || n_expert < 1 || n_ff < 1 ||
+    if (!rdna_q6k_enabled() || rdna_off(64) || ncols < 1 || ncols > 8 || n_in <= 0 || (n_in % 256) != 0 || n_expert < 1 || n_ff < 1 ||
         (((uintptr_t) x & 15u) | ((uintptr_t) w_router & 7u) | ((uintptr_t) w_gate_inp & 7u)) != 0)
         return false;
     const unsigned blocks = (unsigned) ((n_expert + 1 + 2 * n_ff + 7) / 8);
@@ -886,7 +898,7 @@ bool rdna_route_shared(const float* x, int n_in, const uint16_t* w_router, float
 
 bool rdna_seg_mix(const uint16_t* const* bw, float* const* by, const int* bn, int nbf, const void* const* w, float* const* y, const int* n_out,
                   int nq8, const float* x, const void* xq, int n_in, int ncols, const float* dt, const float* ssm_a, void* stream) {
-    if (!rdna_q6k_enabled() || nbf < 1 || nbf > 2 || nq8 < 1 || nq8 > 3 || ncols < 1 || ncols > 8 || n_in <= 0 || (n_in % 256) != 0 ||
+    if (!rdna_q6k_enabled() || rdna_off(32) || nbf < 1 || nbf > 2 || nq8 < 1 || nq8 > 3 || ncols < 1 || ncols > 8 || n_in <= 0 || (n_in % 256) != 0 ||
         ((uintptr_t) x & 15u) != 0 || (dt == nullptr) != (ssm_a == nullptr) || (dt != nullptr && nbf != 2))
         return false;
     SegMix m{};
@@ -912,7 +924,7 @@ bool rdna_seg_mix(const uint16_t* const* bw, float* const* by, const int* bn, in
 }
 
 bool rdna_q80_dpp_mmvq(const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, void* stream) {
-    if (!rdna_q6k_enabled() || ncols < 1 || ncols > 7 || (n_in % 32) != 0 || n_out <= 0) return false;
+    if (!rdna_q6k_enabled() || rdna_off(8) || ncols < 1 || ncols > 7 || (n_in % 32) != 0 || n_out <= 0) return false;
     const auto* wb = static_cast<const Q80*>(w);
     const auto* x = static_cast<const Q81*>(xq);
     const unsigned blocks = (unsigned) ((n_out + 7) / 8);

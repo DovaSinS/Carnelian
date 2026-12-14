@@ -15,6 +15,7 @@ This guide uses example paths. Change them to yours, but keep them **free of spa
 - **RAM:** 64 GB.
   - The 256K setting keeps 2.58 GiB of KV cache in pinned RAM.
   - The 512K setting keeps 5.16 GiB.
+  - The 1M setting keeps 10.31 GiB of KV cache in pinned RAM (and uses `STRATA_EXPERT_SLOTS_MAX=8000` in exact mode).
 - **Visual Studio 2022 Build Tools:** with the **Desktop development with C++** workload. Keep its **C++ CMake tools
   for Windows** part, which brings CMake and Ninja.
 - **Python 3.10 or newer** (3.12 works) and **Git**.
@@ -27,9 +28,8 @@ No admin rights are needed for the build.
 ## 2. Get the code
 
 ```powershell
-git clone https://github.com/DovaSinS/Carnelian.git C:\AI\Carnelian
+git clone -b windows-7900xtx https://github.com/DovaSinS/Carnelian.git C:\AI\Carnelian
 cd C:\AI\Carnelian
-git checkout windows-7900xtx
 ```
 
 `DovaSinS` is the fork that holds the `windows-7900xtx` branch.
@@ -44,10 +44,9 @@ C:\AI\Carnelian\.venv\Scripts\python.exe -m pip install --upgrade pip numpy
 
 ## 4. Build the engine
 
-1. Copy `build-windows-template.bat` from this kit into `C:\AI\Carnelian`.
-2. Open it in a text editor and check that `REPO` is your Carnelian folder.
-3. Double-click it, or run it from a Command Prompt.
-4. Wait for `Build OK`.
+1. Open `build-windows-template.bat` (in `C:\AI\Carnelian`) in a text editor and check that `REPO` matches your Carnelian folder.
+2. Double-click it, or run it from a Command Prompt.
+3. Wait for `Build OK`.
    - **First build:** it installs ROCm from AMD's Python wheel index into `C:\AI\Carnelian\.rocm-win` (about 7 GB),
      then compiles. Plan for a long first run.
    - **Later builds:** they only compile what changed.
@@ -101,38 +100,50 @@ UD-Q4_K_XL download. The config template expects these names; change them if you
 
 1. Copy `config-template-256k-bf16.json` to `C:\AI\Carnelian\terminal\config-256k-bf16.json`.
 2. Change every `C:\AI\...` path to your real paths. In JSON, each `\` is written `\\`.
-3. Set `"gpu"` to the number of your RX 7900 XTX. With one AMD GPU that is `0`.
+3. Set `"gpu"` to the number of your RX 7900 XTX. With one AMD GPU that is `0` (or `1` if your CPU has an enabled AMD iGPU, such as Ryzen 7000/9000).
 4. Leave `"host": "127.0.0.1"` as it is: the server is then reachable from this PC only.
 
 Settings in the template you should know:
 
 | Setting | Value | Why |
 |---|---|---|
-| `--max-context` | `262144` | 256K-token chats. Use `524288` for 512K (needs 5.16 GiB pinned RAM). |
+| `--max-context` | `262144` | 256K-token chats. Use `524288` for 512K (needs 5.16 GiB pinned RAM) or `1048576` for 1M (10.31 GiB pinned RAM). Both 512K and 1M require changing `STRATA_EXPERT_SLOTS_MAX` from `9000` to `8000` in exact mode. |
 | `--kv-resident` | `32768` | Part of the KV cache stays in VRAM. Lower values hold a few more experts but decode slower. |
 | `--kv` | `int8` | 8-bit KV cache. Keep it: 4-bit KV loses accuracy. |
 | `--vram-reserve-mib` | `512` | On Windows the server raises it to 1,280 MiB by itself. |
 | `STRATA_HC_Q8` | `0` | The full-precision BF16 hyper-connection link (the exact setup). |
 | `STRATA_XTX_FUSE` | `169225346` | The fused 7900 XTX decode launches that passed the bit-exact gate. |
 | `STRATA_VERIFY_FLUSH_US`, `STRATA_VERIFY_DEVICE_HITS`, `STRATA_FUSE_CONVAB`, `STRATA_GU_NT512_IQ4` | as in the template | The rest of the tested exact set. |
+| `--pcie-frac`, `--adapt-swaps` | `0`, `0` | Exact mode: disables dynamic PCIe splitting and runtime expert swapping. |
+| `STRATA_EXPERT_SLOTS_MAX` | `9000` | Exact mode: locks VRAM expert slots across restarts (use `8000` above 256K max context). |
+| `STRATA_IQ_MT_MIN`, `STRATA_SPEC_FIXED` | `1`, `1` | Exact mode: fixed quant threading and fixed draft step sizing. |
+| `STRATA_PREFILL_CPU_SHARE`, `STRATA_PREFILL_HOST_PLAN` | `0`, `0` | Exact mode: keeps the CPU out of prompt reading and host-side planning. |
+| `STRATA_RDNA_OFF` | `1024` | Fixes DFlash2 on-vs-off rounding differences (`20/20` match) at 0% speed cost. |
 
 The three new long-chat speedups need no setting. They are on by default for a discrete RDNA3 card:
 `STRATA_SELECT_TWO_PASS`, `STRATA_TOPK_SAMPLE` and `STRATA_SELECT_LONG`.
 
+### Optional: Switching to Fast Mode (~31% faster)
+
+Exact Mode is enabled by default in `config-template-256k-bf16.json` so replies match word-for-word between runs and across restarts (even at `1M` context). For daily chat or coding where identical wording across restarts isn't needed:
+
+1. Remove the 7 repeatability settings from `"args"` (`--pcie-frac 0`, `--adapt-swaps 0`) and `"env"` (`STRATA_EXPERT_SLOTS_MAX`, `STRATA_IQ_MT_MIN`, `STRATA_SPEC_FIXED`, `STRATA_PREFILL_CPU_SHARE`, `STRATA_PREFILL_HOST_PLAN`), keeping `STRATA_RDNA_OFF=1024`.
+2. Restart the server (no rebuild needed). Writing speed jumps ~31% (`321.5` vs `244.6 tok/s` at `1M` max context) with the same model quality, though near-tie words may vary slightly between runs.
+
 ### Optional: Using MTP 5 instead of DFlash2
 
-In earlier paired exact-BF16 runs on this PC, **MTP 5** was faster than DFlash2 on longer prompts (25K–89K), while **DFlash2 Q8** stayed faster on short chats.
+In earlier paired BF16 runs on this PC, **MTP 5** was faster than DFlash2 on longer prompts (25K–89K), while **DFlash2 Q8** stayed faster on short chats.
 
-To switch config-template-256k-bf16.json from DFlash2 to MTP 5:
+To switch `config-template-256k-bf16.json` from DFlash2 to MTP 5:
 
-1. **Pack the MTP head** (lk.40 from Qwen4) using Carnelian's docs/AGENT_SETUP.md (gives an mtp-rt folder, about 923 MiB).
-2. **In "args"**, remove --draft, --draft-model, --draft-tap, --draft-fallback, --draft-cap, --draft-conf, --lookup-chain, and replace --spec 6 / --spec-min-p 0 with:
-   - "--mtp", "C:\\AI\\models\\qwen4-35b-a3b\\mtp-rt"
-   - "--mtp-q4", "head"
-   - "--spec", "5"
-   - "--spec-min-p", "0.5"
-   - Keep "--mtp-draft-vocab", "C:\\AI\\Carnelian\\terminal\\data\\draft_vocab_en.bin"
-3. **In "env"**, change "STRATA_XTX_FUSE" from "169225346" to **"169225858"** (+512, which enables the fused MTP draft step).
+1. **Pack the MTP head** (`blk.40` from Qwen4) using Carnelian's `docs/AGENT_SETUP.md` (gives an `mtp-rt` folder, about 923 MiB).
+2. **In `"args"`**, remove `--draft`, `--draft-model`, `--draft-tap`, `--draft-fallback`, `--draft-cap`, `--draft-conf`, `--lookup-chain`, and replace `--spec 6` / `--spec-min-p 0` with:
+   - `"--mtp", "C:\\AI\\models\\qwen4-35b-a3b\\mtp-rt"`
+   - `"--mtp-q4", "head"`
+   - `"--spec", "5"`
+   - `"--spec-min-p", "0.5"`
+   - Keep `"--mtp-draft-vocab", "C:\\AI\\Carnelian\\terminal\\data\\draft_vocab_en.bin"`
+3. **In `"env"`**, change `"STRATA_XTX_FUSE"` from `"169225346"` to **`"169225858"`** (`+512`, which enables the fused MTP draft step).
 
 ## 8. Start the server
 
@@ -164,6 +175,7 @@ Then try a quick test:
 
 ## 10. Turning things off and rolling back
 
+- **Switch to Fast Mode (~31% faster writing, slight run-to-run variation):** remove the 7 exact-mode repeatability settings (`--pcie-frac 0`, `--adapt-swaps 0`, `STRATA_EXPERT_SLOTS_MAX`, `STRATA_IQ_MT_MIN`, `STRATA_SPEC_FIXED`, `STRATA_PREFILL_CPU_SHARE`, `STRATA_PREFILL_HOST_PLAN`) from your config and restart the server. No rebuild is needed.
 - **One new speedup:** add it to the config's `"env"` with the value `"0"`, for example
   `"STRATA_SELECT_TWO_PASS": "0"`, and restart the server. No rebuild is needed.
 - **All of the card's exact defaults:** `"STRATA_GFX11_DEFAULTS": "0"`.

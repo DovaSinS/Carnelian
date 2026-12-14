@@ -3,9 +3,11 @@
 </p>
 
 <p align="center">
+  <a href="#-exact-vs-fast-mode"><b>Exact vs. Fast</b></a> ·
+  <a href="#-engine-comparison"><b>Engine Check</b></a> ·
   <a href="#-benchmarks"><b>Benchmarks</b></a> ·
   <a href="#-whats-in-this-fork"><b>What's New</b></a> ·
-  <a href="#-accuracy"><b>Accuracy</b></a> ·
+  <a href="#-accuracy-exact-mode"><b>Accuracy</b></a> ·
   <a href="#-quick-start"><b>Quick Start</b></a> ·
   <a href="WINDOWS_GUIDE.md"><b>Windows Guide</b></a> ·
   <a href="KERNELS_AND_CHANGES.md"><b>Kernels &amp; Changes</b></a> ·
@@ -13,15 +15,13 @@
 </p>
 
 <p align="center">
-  Windows 10/11 bit-exact fork of <a href="https://github.com/android-imdad/Carnelian">Carnelian</a> (<a href="https://github.com/Niko1221/Strata">Strata</a>) for a single <b>AMD RX 7900 XTX (24 GB)</b> running <b>Qwen4-35B-A3B (UD-IQ4_XS)</b> up to <b>500K context</b>.<br/>
-  Code patch: <a href="https://github.com/DovaSinS/Carnelian/commit/a69d308"><code>a69d308</code></a> on <code>b6f15be</code> · Shared upstream in <a href="https://github.com/android-imdad/Carnelian/issues/10"><b>Carnelian Issue #10</b></a>.
+  Windows 10/11 bit-exact fork of <a href="https://github.com/android-imdad/Carnelian">Carnelian</a> (<a href="https://github.com/Niko1221/Strata">Strata</a>) for a single <b>AMD RX 7900 XTX (24 GB)</b> running <b>Qwen4-35B-A3B (UD-IQ4_XS)</b> up to <b>1M context</b>, with an optional fast mode.<br/>
+  Base patch: <a href="https://github.com/DovaSinS/Carnelian/commit/a69d308"><code>a69d308</code></a> on <code>b6f15be</code> (+ <code>STRATA_RDNA_OFF</code> &amp; exact-mode defaults) · Shared upstream in <a href="https://github.com/android-imdad/Carnelian/issues/10"><b>Carnelian Issue #10</b></a>.
 </p>
 
 > [!TIP]
 > **Why lead with BetterBench weighted median instead of peak numbers?**
-> Single BetterBench runs here peaked at **498.1 tok/s** with DFlash2 Q8 (`json`, multiple passes at `476–498`), **376.5 tok/s** with MTP 5, and **408.3 tok/s** on greedy chat/code. Instead of cherry-picking a ~500 tok/s headline, this page leads with BetterBench's 20-pass weighted median across all 8 categories (**286.3** DFlash2 / **270.8** MTP 5) for an honest real-world score.
-
----
+> Single BetterBench runs here peaked at **498.1 tok/s** with DFlash2 Q8 (`json`, multiple passes at `476–498`), **376.5 tok/s** with MTP 5, and **408.3 tok/s** on greedy chat/code. Instead of cherry-picking a ~500 tok/s headline, this page uses 20-pass BetterBench medians across the board (**179.6** at 128K plain, **244.6 / 321.5** Exact/Fast at 1M, and **286.3** DFlash2 / **270.8** MTP 5 weighted median in Benchmarks) for honest real-world scores.
 
 > [!IMPORTANT]
 > **Experimental Sandbox · AI-Built & AI-Tested (Use at Your Own Risk)**
@@ -31,7 +31,63 @@
 
 ---
 
+## ⚖️ Exact vs. Fast Mode
+
+**Update (2026-12-14):** Earlier accuracy checks ran with the audit tool's repeat switches turned on, while the template left them off. A new 20-repeat & restart benchmark showed that without them, the exact same prompt can flip a few words between runs or after a restart — especially at `1M` max context. The template is now **bit-exact by default**, with **Fast Mode optional**.
+
+| 1M max context · DFlash2 on · greedy | Exact Mode *(default)* | Fast Mode *(optional)* |
+| :--- | :---: | :---: |
+| **Writing speed** *(BetterBench median, 20 passes)* | **244.6 tok/s** | **321.5 tok/s** *(~31% faster)* |
+| **First token** | 351 ms | **210 ms** |
+| **Same reply after a restart** *(160 replies)* | **160 / 160** | 36 / 160 |
+| **Same reply, 20 repeats in one run** | **20 / 20** | 4 / 20 |
+| **Same reply after a restart** *(250K / 500K / 1M)* | ✅ / ✅ / ✅ | not tested |
+
+**Speed vs. exactness — what you actually gain or lose:**
+- **Why Fast Mode is ~31% faster:** It packs as many experts into free VRAM as fit at that moment, dynamically swaps hot experts in and out, and lets the CPU help read prompts. That changes floating-point addition order slightly from run to run, so a near-tie word can flip. **Model intelligence is the same** for everyday chat and coding — it just isn't word-for-word identical across restarts.
+- **Why Exact Mode (default) is ~24% slower:** It locks VRAM expert slots to a fixed count (`9,000`, or `8,000` above 256K max context) and turns off dynamic expert swapping and CPU prompt sharing so the math runs in the exact same order every time — giving **100% identical replies** even across restarts up to **1M (`987K`)** context.
+
+<details>
+<summary><b>Show the 7 Exact Mode switches &amp; how to switch to Fast Mode</b></summary>
+
+- **Exact Mode (in `config-template-256k-bf16.json` by default):**
+  - `args`: `"--pcie-frac", "0", "--adapt-swaps", "0"`
+  - `env`: `"STRATA_EXPERT_SLOTS_MAX": "9000"` (`"8000"` above 256K max context), `"STRATA_IQ_MT_MIN": "1"`, `"STRATA_SPEC_FIXED": "1"`, `"STRATA_PREFILL_CPU_SHARE": "0"`, `"STRATA_PREFILL_HOST_PLAN": "0"`
+  - Plus `"STRATA_RDNA_OFF": "1024"` so DFlash2 on matches DFlash2 off (`20 / 20`) at 0% speed cost.
+- **To switch to Fast Mode (~31% faster writing):** remove those 7 exact-mode settings from `args` and `env` (keep `STRATA_RDNA_OFF=1024`).
+- **Why all 7?** A quick test showed `--adapt-swaps 0` and `STRATA_PREFILL_CPU_SHARE=0` alone fix short-chat repeats (`20 / 20`), but long reads at 250K–1M still diverged after a restart until all 7 were enabled.
+
+</details>
+
+---
+
+## 🔁 Engine Comparison
+
+<p align="center">
+  <img src="docs/assets/windows-7900xtx-engines-128k.svg" alt="Local 128K Engine Check: This fork 179.6 tok/s vs 6 other Windows engines" width="100%" />
+</p>
+
+### Quick engine check (same settings, one PC)
+
+A quick test, not a full shoot-out. The AI found and set up the engines it could run on Windows on this PC and ran each with its default settings: **128K max context, no drafter, thinking off, greedy, BetterBench 0.6.1 decode, 20 passes**. With only one PC and limited time I couldn't tune the others or try my tweaks on them, so these are not their best results. Linux-only engines (vLLM, SGLang) were not tested.
+
+| Engine | tok/s (median) | BetterBench score | First token | Prompt read 2K / 25K / 89K (tok/s) | Same reply, 20 repeats |
+| :--- | ---: | ---: | ---: | ---: | :---: |
+| **This fork (no drafter)¹** | **179.6** | **182.8** | **137 ms** | **5,249 / 6,735 / 6,843** | **20 / 20** |
+| routhjim Strata fork | 132.7 | 134.1 | 546 ms | 1,514 / 2,887 / 3,154 | 10 / 20 |
+| Strata 0.2 | 128.7 | 129.8 | 545 ms | 1,558 / 3,196 / 3,171 | 11 / 20 |
+| llama.cpp HIP (b13171) | 103.7 | 104.2 | 192 ms | 541 / 514 / 396 | 20 / 20 |
+| KoboldCpp 1.126.2 (Vulkan) | 84.9 | 84.9 | 1,380 ms | 818 / 1,803 / 1,045 | 20 / 20 |
+| Lemonade 2026.50.10 | 74.1 | 71.5 | 370 ms | 886 / 777 / 435 | 15 / 20 |
+| llama.cpp Vulkan (b13171) | 46.3 | 46.4 | 366 ms | 443 / 455 / 53 | 7 / 20 |
+
+*¹ With `--adapt-swaps 0` and `STRATA_PREFILL_CPU_SHARE=0`; full exact mode was not run at these settings. With DFlash2 on, this fork is much faster again (see Benchmarks below). LM Studio and Ollama were set up but not finished.*
+
+---
+
 ## ⚡ Benchmarks
+
+> Speed tables below are **fast mode** (measured before the exact-mode settings were added). Exact mode writes about 24% slower on short chats.
 
 *Test PC: RX 7900 XTX (OC/UV, custom water loop) · Ryzen 7 9800X3D (-10 CO) · 64 GB DDR5-6000 · Windows 10 · `UD-IQ4_XS` · `STRATA_HC_Q8=0` (BF16) · `--kv int8` · thinking off.*
 
@@ -41,7 +97,10 @@
   <img src="docs/assets/windows-7900xtx-betterbench.svg" alt="BetterBench 0.6.1 Dashboard: DFlash2 Q8 286.3 tok/s vs MTP 5 270.8 tok/s" width="100%" />
 </p>
 
-*Local OpenAI server · temp `0.7`, top-p `0.95`, top-k `20` · cold cache (nonce) · 20 passes/category · `0` reasoning tokens.*
+*Local OpenAI server · temp `0.7`, top-p `0.95`, top-k `20` · cold cache (nonce) · 20 passes/category · `0` reasoning tokens. **Weighted Median: 286.3 tok/s (DFlash2 Q8) · 270.8 tok/s (MTP 5) · Peaks up to 498.1 tok/s on JSON.***
+
+<details>
+<summary><b>Full 8-category BetterBench 0.6.1 table &amp; cold prompt reading sweep (2K – 64K)</b></summary>
 
 | Category | DFlash2 Q8 (tok/s) | MTP 5 (tok/s) | DFlash2 TTFT / p99 | MTP 5 TTFT / p99 |
 | :--- | ---: | ---: | ---: | ---: |
@@ -54,9 +113,6 @@
 | **reasoning** | 222.5 | **245.6** | 163 ms / 12.1 ms | 160 ms / 10.7 ms |
 | **prose** | 178.9 | **187.3** | 162 ms / 11.9 ms | 154 ms / 10.5 ms |
 | **Weighted Median** | **286.3** | **270.8** | **163 ms / 12.3 ms** | **154 ms / 11.0 ms** |
-
-<details>
-<summary><b>BetterBench 0.6.1 cold prompt reading sweep (2K – 64K) &amp; weights</b></summary>
 
 *Category weights: code 0.30, reasoning 0.20, prose 0.15, json 0.15, file_edit 0.10, summarization 0.10.*
 
@@ -76,6 +132,12 @@
   <img src="docs/assets/windows-7900xtx-benchmarks.svg" alt="Long-Context Sweep Dashboard from Short to 500K" width="100%" />
 </p>
 
+- **Takeaway:** **DFlash2 Q8** wins short chats, JSON, math, and code; **MTP 5** wins reasoning, prose, and **every long context from 25K to 500K** (all needles `24K–500K` PASS).
+- **Comparison note:** Not directly comparable with Carnelian's Linux table (different quant `UD-IQ4_XS` vs `IQ3_S`, different prompts, OC/water-cooled GPU — stock cards will sit slightly lower — full BF16, and `STRATA_GDN_CHUNKED=1`). No Linux run was made on this PC.
+
+<details>
+<summary><b>Long-Context Sweep table (Short to 500K)</b></summary>
+
 *Each reply column tests one mode: **With DFlash2** (DFlash2 on), **With MTP 5** (MTP 5 on, `STRATA_XTX_FUSE=169225858`), or **Plain — Both Off** (no drafter).*
 
 | Length | Max Ctx | Prompt Read (tok/s) | With DFlash2 (tok/s) | With MTP 5\* (tok/s) | Plain — Both Off (tok/s) |
@@ -86,8 +148,9 @@
 | **250K** | 256K | **6,538** *(38.1 s)* | **163** *(158–168)* | **184** *(170–197)* | **134** |
 | **500K** | 512K | **5,709** *(87.4 s)* | **147** *(143–150)* | **160** *(141–179)* | **117** |
 
-- **Takeaway:** **DFlash2 Q8** wins short chats, JSON, math, and code; **MTP 5** wins reasoning, prose, and **every long context from 25K to 500K** (all needles `24K–500K` PASS).
-- **Comparison note:** Not directly comparable with Carnelian's Linux table (different quant `UD-IQ4_XS` vs `IQ3_S`, different prompts, OC/water-cooled GPU — stock cards will sit slightly lower — full BF16, and `STRATA_GDN_CHUNKED=1`). No Linux run was made on this PC.
+*\* Short/25K/89K MTP 5 from earlier pass; 250K/500K live.*
+
+</details>
 
 <details>
 <summary><b>Full Test PC specs, OC/cooling tuning &amp; VRAM / RAM footprint</b></summary>
@@ -107,8 +170,9 @@
 #### Memory Footprint
 | Context | 8-bit KV in Pinned RAM | Experts in VRAM (with DFlash2) | Experts in VRAM (no drafter) |
 | :---: | :---: | :---: | :---: |
-| **256K** | 2.58 GiB | 9,594 – 9,922 / 10,240 | 10,135 – 10,240 / 10,240 |
-| **512K** | 5.16 GiB | 9,684 / 10,240 | all 10,240 / 10,240 |
+| **256K** | 2.58 GiB | 9,594 – 9,922 *(9,000 exact cap)* / 10,240 | 10,135 – 10,240 / 10,240 |
+| **512K** | 5.16 GiB | 9,684 *(8,000 exact cap)* / 10,240 | all 10,240 / 10,240 |
+| **1M** | 10.31 GiB | 10,076 auto *(8,000 exact cap)* / 10,240 | — |
 
 Windows automatically keeps **1,280 MiB** of VRAM free so the display driver never pages VRAM. Setting 256K adds zero short-chat slowdown (`368` at 128K vs `366` at 256K).
 
@@ -123,13 +187,14 @@ Windows automatically keeps **1,280 MiB** of VRAM free so the display driver nev
 | **Decode Kernels** | Fused 7900 XTX launches (`STRATA_XTX_FUSE=169225346`), device hits, `FLUSH_US=100` ([routhjim `xtx-qwen4`](https://github.com/routhjim/Strata/tree/xtx-qwen4)) | Removes Windows WDDM launch & 2 ms poll stalls |
 | **BF16 Layer Link** | In-flight BF16 hyper-connection read (`rdna_gr.cu`, default with `STRATA_HC_Q8=0`) | Faster exact BF16 read with zero 8-bit drift |
 | **Long-Context QSA** | Exact two-pass block scorer + split/sample top-k on HIP RDNA3 | 250K prefill `40.2 → 38.1 s` (**-5.3%**), plain decode `+6.0%` |
+| **Repeatability Fix** | `STRATA_RDNA_OFF=1024` in `rdna_mmvq.cu` + 7 exact-mode defaults | 100% identical replies across restarts up to `1M` |
 | **Windows Kit** | [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md), [`build-windows-template.bat`](build-windows-template.bat), [`config-template-256k-bf16.json`](config-template-256k-bf16.json) | Clean no-admin build & local-only (`127.0.0.1`) setup |
 
 Full kernel details, kept/dropped switches, and rollback steps: **[`KERNELS_AND_CHANGES.md`](KERNELS_AND_CHANGES.md)**.
 
 ---
 
-## 🎯 Accuracy
+## 🎯 Accuracy (exact mode)
 
 Every kept speedup passed our automated AI test gate with **zero measured drift** vs turning it off *(measured on this PC — not a personal guarantee across all systems)*:
 
@@ -137,6 +202,8 @@ Every kept speedup passed our automated AI test gate with **zero measured drift*
 - ✅ **`0.000 KL`** & **`0`** max first-token logit diff up to **500K**
 - ✅ **Needles PASS** at `24K`, `85K`, `250K`, and `500K` (`7429`) · **`8 / 8`** fact checks
 - ✅ **`0 / 2.33M`** QSA queries differed at 250K · **`43 / 43`** clean-rebuild parity match
+- ✅ **Same reply after a restart** at `250K`, `500K`, and `1M` (`987K`-token prompt) with DFlash2 on · **`160 / 160`** short replies
+- ✅ **DFlash2 on** gives the same replies as **DFlash2 off** (`20 / 20`) with `STRATA_RDNA_OFF=1024`, at no speed cost
 
 <details>
 <summary><b>Want even more speed? Faster non-exact options tested &amp; left off (with KL drift)</b></summary>
@@ -160,13 +227,13 @@ See [`KERNELS_AND_CHANGES.md`](KERNELS_AND_CHANGES.md) for the complete list.
 Full step-by-step instructions (including optional **MTP 5** setup): **[`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md)**.
 
 ```powershell
-git clone https://github.com/DovaSinS/Carnelian.git C:\AI\Carnelian
+git clone -b windows-7900xtx https://github.com/DovaSinS/Carnelian.git C:\AI\Carnelian
 cd C:\AI\Carnelian
 ```
 
 1. **Build:** run [`build-windows-template.bat`](build-windows-template.bat) (space-free path, auto-downloads ROCm wheels, no admin or HIP SDK needed).
 2. **Prepare model:** follow Carnelian's `docs/AGENT_SETUP.md` (sections 3 & 4).
-3. **Run locally:** update paths in [`config-template-256k-bf16.json`](config-template-256k-bf16.json) (local-only `127.0.0.1:8080`) and start the server.
+3. **Run locally:** update paths in [`config-template-256k-bf16.json`](config-template-256k-bf16.json) (local-only `127.0.0.1:8080`, exact mode on by default) and start the server.
 
 ---
 

@@ -1,12 +1,12 @@
 # Kernels and changes
 
-This fork adds **one commit** on top of Carnelian `b6f15be` (branch `windows-7900xtx`). The commit holds the 7 parts
+This fork builds on Carnelian `b6f15be` (branch `windows-7900xtx`). The changes hold the 8 parts
 below.
 
 **The rule for every change:** the output must be bit-for-bit the same as without it. A change that was faster but
 not exact was dropped, even when the error was tiny.
 
-## The parts of the commit
+## The 8 parts of this fork
 
 ### 1. Windows build options: KV_FP8, STRATA_HIP_EXTRA_FLAGS and STRATA_VS
 
@@ -24,7 +24,7 @@ Each reply token goes through a "decode window" of many small GPU launches. On W
 so this part merges launches and trims kernels. All of it is opt-in, through `STRATA_XTX_FUSE` and the switches below.
 
 **Source:** routhjim's [`xtx-qwen4` branch](https://github.com/routhjim/Strata/tree/xtx-qwen4) (MIT), merged into
-Carnelian. `iq_xtx_fused.cuh` and `rdna_mmvq.cu` are his files unchanged; the other files merge his changes with
+Carnelian. `iq_xtx_fused.cuh` is his file unchanged, and `rdna_mmvq.cu` is his file plus the `STRATA_RDNA_OFF` mask; the other files merge his changes with
 Carnelian's.
 
 - **Fused launches:**
@@ -128,6 +128,15 @@ Parts 4, 5 and 6 together: 250K prompt reading 40.2 s to 38.1 s (5.3% faster), a
 This is a test fix only. The unit test still expected old list sizes from before this work. It now checks the real
 sizes, and it passes both with and without `STRATA_Q4_OPT`.
 
+### 8. Repeatability fix: STRATA_RDNA_OFF=1024 and exact-mode defaults
+
+- **`STRATA_RDNA_OFF=1024` (`rdna_mmvq.cu`):** turns off the 4+ column `Q5_K` `rdna_kq_mmvq2` rounding-order difference so
+  DFlash2 on gives the exact same replies as DFlash2 off (`20 / 20`) at 0% speed cost.
+- **Exact-mode repeatability defaults (`config-template-256k-bf16.json`):** `--pcie-frac 0`, `--adapt-swaps 0`,
+  `STRATA_EXPERT_SLOTS_MAX=9000` (`8000` above 256K max context), `STRATA_IQ_MT_MIN=1`, `STRATA_SPEC_FIXED=1`,
+  `STRATA_PREFILL_CPU_SHARE=0`, and `STRATA_PREFILL_HOST_PLAN=0` keep floating-point reduction order fixed across
+  runs and restarts (`160 / 160` short replies and identical replies after restarts at `250K`, `500K`, and `1M` / `987K`).
+
 ## Switches kept (the tested setup)
 
 These are set in `config-template-256k-bf16.json`:
@@ -143,6 +152,14 @@ These are set in `config-template-256k-bf16.json`:
 | `--max-context` | `262144` |
 | `--kv-resident` | `32768` |
 | `--kv` | `int8` |
+| `--pcie-frac` | `0` (exact mode: no dynamic PCIe split) |
+| `--adapt-swaps` | `0` (exact mode: no dynamic expert swapping while running) |
+| `STRATA_EXPERT_SLOTS_MAX` | `9000` (`8000` above 256K max context; fixed VRAM expert slots across restarts) |
+| `STRATA_IQ_MT_MIN` | `1` (exact mode) |
+| `STRATA_SPEC_FIXED` | `1` (exact mode: fixed draft step sizing) |
+| `STRATA_PREFILL_CPU_SHARE` | `0` (exact mode: keep CPU out of prompt reading) |
+| `STRATA_PREFILL_HOST_PLAN` | `0` (exact mode) |
+| `STRATA_RDNA_OFF` | `1024` (fixes DFlash2 on-vs-off rounding differences at 0% speed cost) |
 
 These are on by default for a discrete RDNA3 card, with no setting needed: `STRATA_SELECT_TWO_PASS`,
 `STRATA_TOPK_SAMPLE` and `STRATA_SELECT_LONG`. The engine log line `exact speed switches on by default` shows them.
@@ -165,13 +182,17 @@ These are on by default for a discrete RDNA3 card, with no setting needed: `STRA
 
 ## How to roll back
 
+- **Switch from Exact Mode to Fast Mode (~31% faster writing, slight run-to-run variation):** remove the 7 exact-mode
+  repeatability settings (`--pcie-frac 0`, `--adapt-swaps 0`, `STRATA_EXPERT_SLOTS_MAX`, `STRATA_IQ_MT_MIN`,
+  `STRATA_SPEC_FIXED`, `STRATA_PREFILL_CPU_SHARE`, `STRATA_PREFILL_HOST_PLAN`) from `config-template-256k-bf16.json`
+  and restart the server.
 - **One new speedup, no rebuild:** set it to `"0"` in the config's `"env"`, for example
   `"STRATA_SELECT_TWO_PASS": "0"`, `"STRATA_TOPK_SAMPLE": "0"` or `"STRATA_SELECT_LONG": "0"`. Then restart the
   server.
 - **All of the card's exact defaults:** `"STRATA_GFX11_DEFAULTS": "0"`.
 - **The decode kernels:** remove `STRATA_XTX_FUSE`, `STRATA_VERIFY_DEVICE_HITS`, `STRATA_GU_NT512_IQ4` and
   `STRATA_VERIFY_FLUSH_US` from the config. They are opt-in.
-- **The whole commit:** go back to plain Carnelian, then rebuild and copy the engine (`WINDOWS_GUIDE.md`, steps 4
+- **The whole fork:** go back to plain Carnelian, then rebuild and copy the engine (`WINDOWS_GUIDE.md`, steps 4
   and 5):
 
   ```powershell

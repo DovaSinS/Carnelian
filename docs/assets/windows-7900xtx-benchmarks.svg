@@ -39,7 +39,7 @@
   <rect x="1" y="1" width="1198" height="438" rx="16" fill="url(#bg)" stroke="#30363d" stroke-width="2"/>
 
   <!-- Header -->
-  <text x="36" y="38" class="f hdr">RX 7900 XTX · Windows 10 Bit-Exact BF16 Dashboard</text>
+  <text x="36" y="38" class="f hdr">RX 7900 XTX · Windows 10 BF16 Dashboard (Fast Mode)</text>
   <text x="1164" y="38" text-anchor="end" class="f hdr-sub">Qwen4-35B-A3B UD-IQ4_XS · --kv int8 · STRATA_HC_Q8=0</text>
   <line x1="36" y1="54" x2="1164" y2="54" stroke="#21262d" stroke-width="1.5"/>
 
@@ -149,6 +149,6 @@
 
   <!-- Bottom Verified Strip -->
   <rect x="36" y="382" width="1128" height="38" rx="9" fill="#0d241c" stroke="#1f6f4a" stroke-width="1.2"/>
-  <text x="54" y="406" class="f foot-l">✓ 100% Bit-Exact BF16 (0.000 KL)   ·   44/44 Greedy Parity   ·   24K / 85K / 250K / 500K Needles PASS   ·   8/8 Facts</text>
+  <text x="54" y="406" class="f foot-l">✓ 0.000 KL Kernel Parity   ·   44/44 Exact-Mode Parity   ·   24K / 85K / 250K / 500K Needles PASS   ·   8/8 Facts</text>
   <text x="1146" y="405" text-anchor="end" class="f foot-r">*Short/25K/89K MTP 5 from earlier pass; 250K/500K live</text>
 </svg>

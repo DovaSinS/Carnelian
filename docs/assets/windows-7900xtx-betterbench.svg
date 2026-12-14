@@ -32,7 +32,7 @@
 
   <!-- Header -->
   <text x="36" y="38" class="f hdr">BetterBench 0.6.1 · Standard Profile (8 Categories, 20 Passes Each)</text>
-  <text x="1164" y="38" text-anchor="end" class="f hdr-sub">Batch = 1 · temp 0.7 · cold cache · thinking off · exact BF16</text>
+  <text x="1164" y="38" text-anchor="end" class="f hdr-sub">Batch = 1 · temp 0.7 · cold cache · thinking off · BF16 (Fast Mode)</text>
   <line x1="36" y1="54" x2="1164" y2="54" stroke="#21262d" stroke-width="1.5"/>
 
   <!-- Divider -->

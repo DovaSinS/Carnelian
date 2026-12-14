@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" role="img" aria-label="Local 128K Engine Check on Single RX 7900 XTX Windows: This fork 179.6 tok/s, routhjim 132.7, Strata 0.2 128.7, llama.cpp HIP 103.7, KoboldCpp 84.9, Lemonade 74.1, llama.cpp Vulkan 46.3">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="60%" stop-color="#131922"/>
+      <stop offset="100%" stop-color="#17141d"/>
+    </linearGradient>
+    <radialGradient id="glowR" cx="88%" cy="15%" r="48%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accentLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#a78bfa"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+    <linearGradient id="winBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <style>
+      .f { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .title { font-size: 24px; font-weight: 800; fill: #f0f6fc; letter-spacing: -0.3px; }
+      .sub { font-size: 13.5px; font-weight: 400; fill: #9fb0c3; }
+      .hdr { font-size: 11px; font-weight: 700; letter-spacing: 0.7px; fill: #8b949e; }
+      .eng { font-size: 14px; font-weight: 600; fill: #c9d1d9; }
+      .eng-win { font-size: 14px; font-weight: 800; fill: #f0f6fc; }
+      .val { font-size: 13.5px; font-weight: 700; fill: #c9d1d9; }
+      .val-win { font-size: 14px; font-weight: 800; fill: #38bdf8; }
+      .meta { font-size: 12.5px; font-weight: 600; fill: #9fb0c3; }
+      .meta-ok { font-size: 12.5px; font-weight: 700; fill: #34d399; }
+      .meta-warn { font-size: 12.5px; font-weight: 600; fill: #fbbf24; }
+      .meta-read-win { font-size: 12.5px; font-weight: 800; fill: #c4b5fd; }
+      .foot { font-size: 12px; font-weight: 400; fill: #8b949e; }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="1" y="1" width="1198" height="428" rx="16" fill="url(#bg)" stroke="#30363d" stroke-width="2"/>
+  <rect x="1" y="1" width="1198" height="428" rx="16" fill="url(#glowR)"/>
+  <rect x="42" y="22" width="1116" height="3" rx="1.5" fill="url(#accentLine)" opacity="0.85"/>
+
+  <!-- Header -->
+  <text x="42" y="64" class="f title">Local 128K Engine Check · Single RX 7900 XTX (Windows)</text>
+  <text x="42" y="89" class="f sub">Quick one-PC baseline (128K ctx · no drafter · thinking off · greedy · 20 passes) — default settings on others, fast test not days of tuning</text>
+
+  <!-- Column headers -->
+  <g class="f">
+    <text x="42" y="122" class="hdr">ENGINE</text>
+    <text x="290" y="122" class="hdr">DECODE SPEED (MEDIAN TOK/S)</text>
+    <text x="905" y="122" class="hdr">20 REPEATS</text>
+    <text x="1038" y="122" class="hdr">89K PROMPT READ</text>
+    <line x1="42" y1="131" x2="1158" y2="131" stroke="#30363d" stroke-width="1"/>
+  </g>
+
+  <!-- Row 1: This fork -->
+  <g class="f">
+    <rect x="36" y="139" width="1128" height="34" rx="8" fill="#172554" fill-opacity="0.45" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1"/>
+    <text x="48" y="161" class="eng-win">This fork (no drafter)¹</text>
+    <rect x="290" y="146" width="500" height="20" rx="5" fill="#161b22"/>
+    <rect x="290" y="146" width="499" height="20" rx="5" fill="url(#winBar)"/>
+    <text x="802" y="161" class="val-win">179.6 tok/s</text>
+    <text x="905" y="161" class="meta-ok">20 / 20</text>
+    <text x="1038" y="161" class="meta-read-win">6,843 tok/s</text>
+  </g>
+
+  <!-- Row 2: routhjim -->
+  <g class="f">
+    <text x="48" y="197" class="eng">routhjim Strata fork</text>
+    <rect x="290" y="182" width="500" height="20" rx="5" fill="#161b22"/>
+    <rect x="290" y="182" width="369" height="20" rx="5" fill="#64748b"/>
+    <text x="671" y="197" class="val">132.7 tok/s</text>
+    <text x="905" y="197" class="meta-warn">10 / 20</text>
+    <text x="1038" y="197" class="meta">3,154 tok/s</text>
+  </g>
+
+  <!-- Row 3: Strata 0.2 -->
+  <g class="f">
+    <text x="48" y="233" class="eng">Strata 0.2 (upstream)</text>
+    <rect x="290" y="218" width="500" height="20" rx="5" fill="#161b22"/>
+    <rect x="290" y="218" width="358" height="20" rx="5" fill="#64748b"/>
+    <text x="660" y="233" class="val">128.7 tok/s</text>
+    <text x="905" y="233" class="meta-warn">11 / 20</text>
+    <text x="1038" y="233" class="meta">3,171 tok/s</text>
+  </g>
+
+  <!-- Row 4: llama.cpp HIP -->
+  <g class="f">
+    <text x="48" y="269" class="eng">llama.cpp HIP (b13171)</text>
+    <rect x="290" y="254" width="500" height="20" rx="5" fill="#161b22"/>
+    <rect x="290" y="254" width="288" height="20" rx="5" fill="#475569"/>
+    <text x="590" y="269" class="val">103.7 tok/s</text>
+    <text x="905" y="269" class="meta-ok">20 / 20</text>
+    <text x="1038" y="269" class="meta">396 tok/s</text>
+  </g>
+
+  <!-- Row 5: KoboldCpp -->
+  <g class="f">
+    <text x="48" y="305" class="eng">KoboldCpp 1.126.2 (Vulkan)</text>
+    <rect x="290" y="290" width="500" height="20" rx="5" fill="#161b22"/>
+    <rect x="290" y="290" width="236" height="20" rx="5" fill="#475569"/>
+    <text x="538" y="305" class="val">84.9 tok/s</text>
+    <text x="905" y="305" class="meta-ok">20 / 20</text>
+    <text x="1038" y="305" class="meta">1,045 tok/s</text>
+  </g>
+
+  <!-- Row 6: Lemonade -->
+  <g class="f">
+    <text x="48" y="341" class="eng">Lemonade 2026.50.10</text>
+    <rect x="290" y="326" width="500" height="20" rx="5" fill="#161b22"/>
+    <rect x="290" y="326" width="206" height="20" rx="5" fill="#3b4252"/>
+    <text x="508" y="341" class="val">74.1 tok/s</text>
+    <text x="905" y="341" class="meta-warn">15 / 20</text>
+    <text x="1038" y="341" class="meta">435 tok/s</text>
+  </g>
+
+  <!-- Row 7: llama.cpp Vulkan -->
+  <g class="f">
+    <text x="48" y="377" class="eng">llama.cpp Vulkan (b13171)</text>
+    <rect x="290" y="362" width="500" height="20" rx="5" fill="#161b22"/>
+    <rect x="290" y="362" width="129" height="20" rx="5" fill="#3b4252"/>
+    <text x="431" y="377" class="val">46.3 tok/s</text>
+    <text x="905" y="377" class="meta-warn">7 / 20</text>
+    <text x="1038" y="377" class="meta">53 tok/s</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="42" y="409" class="f foot">¹ With --adapt-swaps 0 &amp; STRATA_PREFILL_CPU_SHARE=0. Linux-only engines (vLLM, SGLang) not tested.</text>
+</svg>
