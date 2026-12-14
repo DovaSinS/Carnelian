@@ -18,7 +18,7 @@
   Built on Carnelian <code>b6f15be</code> · Shared upstream in <a href="https://github.com/android-imdad/Carnelian/issues/10"><b>Carnelian Issue #10</b></a>.
 </p>
 
-- **Other AMD GPUs (WDDM fix):** Tuned for `gfx1100` (RX 7900 XTX), **but the same Windows WDDM stall-fix trick** (fused launches, GPU-side hits, `FLUSH_US=100`) may be adaptable to other AMD / RDNA cards to cut driver overhead *(untested on other cards — forks & tests welcome)*.
+- **Other AMD GPUs (WDDM fix):** Tuned for `gfx1100` (RX 7900 XTX), **but the same Windows WDDM stall-fix trick** (fused launches, GPU-side hits, `FLUSH_US=100`) may be adaptable to other AMD / RDNA cards to cut driver overhead — see [`WINDOWS_WDDM_NOTES.md`](WINDOWS_WDDM_NOTES.md) *(untested on other cards — forks & tests welcome)*.
 - **Why 20-pass medians instead of peak bursts:** Single runs peaked at **498.1 tok/s** (DFlash2 JSON), **408.3 tok/s** (greedy chat/code), and **376.5 tok/s** (MTP 5); we lead with 20-pass [BetterBench 0.6.1](https://github.com/GGZ14/BetterBench) medians for honest everyday numbers.
 - **Experimental sandbox (use at your own risk):** Shared as-is from one Windows 10 PC, built & tested with **Claude Code** & **Antigravity**. "Bit-exact" reflects automated tests on this PC, not a universal guarantee.
 
@@ -35,10 +35,11 @@
 
 **Update (2026-12-14):** Earlier accuracy checks ran with the audit tool's repeat switches turned on, while the template left them off. A new 20-repeat & restart benchmark showed that without them, the exact same prompt can flip a few words between runs or after a restart — especially at `1M` max context. The template is now **bit-exact by default**, with **Fast Mode optional**.
 
-| 1M max context · DFlash2 on · greedy | Exact Mode *(default)* | Fast Mode *(optional)* |
+| DFlash2 on · greedy · 1M max-ctx cap | Exact Mode *(default)* | Fast Mode *(optional)* |
 | :--- | :---: | :---: |
-| **Writing speed** *(BetterBench median, 20 passes)* | **244.6 tok/s** | **321.5 tok/s** *(~31% faster)* |
+| **Short-chat writing** *(20-pass median / BB score)* | **244.6 tok/s** *(226.1)* | **321.5 tok/s** *(303.8, ~31% faster)* |
 | **First token** | 351 ms | **210 ms** |
+| **Filled-prompt writing** *(250K / 500K / 1M)* | **146 / 127 / 114–118 tok/s** | not tested |
 | **Same reply after a restart** *(160 replies)* | **160 / 160** | 36 / 160 |
 | **Same reply, 20 repeats in one run** | **20 / 20** | 4 / 20 |
 | **Same reply after a restart** *(250K / 500K / 1M)* | ✅ / ✅ / ✅ | not tested |
@@ -202,7 +203,7 @@ See [`KERNELS_AND_CHANGES.md`](KERNELS_AND_CHANGES.md) for the complete list.
 | **BF16 Layer Link** | In-flight BF16 hyper-connection read (`rdna_gr.cu`, default with `STRATA_HC_Q8=0`) | Faster exact BF16 read with zero 8-bit drift |
 | **Long-Context QSA** | Exact two-pass block scorer + split/sample top-k on HIP RDNA3 | 250K prefill `40.2 → 38.1 s` (**-5.3%**), plain decode `+6.0%` |
 | **Repeatability Fix** | `STRATA_RDNA_OFF=1024` in `rdna_mmvq.cu` + 7 exact-mode defaults | 100% identical replies across restarts up to `1M` |
-| **Windows Kit** | [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md), [`WINDOWS_AGENT_SETUP.md`](WINDOWS_AGENT_SETUP.md), [`build-windows-template.bat`](build-windows-template.bat), [`config-template-256k-bf16.json`](config-template-256k-bf16.json) | Clean no-admin build, agent runbook & local-only (`127.0.0.1`) setup |
+| **Windows Kit** | [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md), [`WINDOWS_AGENT_SETUP.md`](WINDOWS_AGENT_SETUP.md), [`WINDOWS_WDDM_NOTES.md`](WINDOWS_WDDM_NOTES.md), [`check-windows-setup.bat`](check-windows-setup.bat), [`build-windows-template.bat`](build-windows-template.bat), [`config-template-256k-bf16.json`](config-template-256k-bf16.json) | Clean no-admin build, preflight debug check, WDDM notes & local-only (`127.0.0.1`) setup |
 
 Full kernel details, kept/dropped switches, and rollback steps: **[`KERNELS_AND_CHANGES.md`](KERNELS_AND_CHANGES.md)**.
 
@@ -216,6 +217,8 @@ Full kernel details, kept/dropped switches, and rollback steps: **[`KERNELS_AND_
 git clone -b windows-7900xtx https://github.com/DovaSinS/Carnelian.git C:\AI\Carnelian
 cd C:\AI\Carnelian
 ```
+
+*(Optional preflight: double-click [`check-windows-setup.bat`](check-windows-setup.bat) to verify Python, VS 2022, RAM, space-free paths & GPU index.)*
 
 1. **Build:** run [`build-windows-template.bat`](build-windows-template.bat) (space-free path, auto-downloads ROCm wheels, no admin or HIP SDK needed).
 2. **Prepare model:** follow Carnelian's [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md) (sections 3 & 4).
