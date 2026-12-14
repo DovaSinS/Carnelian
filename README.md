@@ -39,7 +39,14 @@
 
 ## ⚖️ Exact vs. Fast Mode
 
-**Update (2026-12-14):** Earlier accuracy checks ran with the audit tool's repeat switches turned on, while the template left them off. A new 20-repeat & restart benchmark showed that without them, the exact same prompt can flip a few words between runs or after a restart — especially at `1M` max context. The template is now **bit-exact by default**, with **Fast Mode optional**.
+<p align="center">
+  <img src="docs/assets/windows-7900xtx-exact-vs-fast.svg" alt="Exact Mode vs Fast Mode: 244.6 tok/s default with 160/160 restart parity up to 1M vs 321.5 tok/s optional Fast Mode" width="100%" />
+</p>
+
+**Update (2026-12-14):** The template is now **bit-exact by default** (`244.6 tok/s`, `160/160` identical after restarts up to `1M`), with **Fast Mode optional** (`321.5 tok/s`, ~31% faster, same model intelligence).
+
+<details>
+<summary><b>Comparison table, why Fast Mode varies &amp; the 7 Exact Mode switches</b></summary>
 
 | 1M max context · DFlash2 on · greedy | Exact Mode *(default)* | Fast Mode *(optional)* |
 | :--- | :---: | :---: |
@@ -53,10 +60,7 @@
 - **Why Fast Mode is ~31% faster:** It packs as many experts into free VRAM as fit at that moment, dynamically swaps hot experts in and out, and lets the CPU help read prompts. That changes floating-point addition order slightly from run to run, so a near-tie word can flip. **Model intelligence is the same** for everyday chat and coding — it just isn't word-for-word identical across restarts.
 - **Why Exact Mode (default) is ~24% slower:** It locks VRAM expert slots to a fixed count (`9,000`, or `8,000` above 256K max context) and turns off dynamic expert swapping and CPU prompt sharing so the math runs in the exact same order every time — giving **100% identical replies** even across restarts up to **1M (`987K`)** context.
 
-<details>
-<summary><b>Show the 7 Exact Mode switches &amp; how to switch to Fast Mode</b></summary>
-
-- **Exact Mode (in `config-template-256k-bf16.json` by default):**
+- **The 7 Exact Mode switches (enabled in `config-template-256k-bf16.json` by default):**
   - `args`: `"--pcie-frac", "0", "--adapt-swaps", "0"`
   - `env`: `"STRATA_EXPERT_SLOTS_MAX": "9000"` (`"8000"` above 256K max context), `"STRATA_IQ_MT_MIN": "1"`, `"STRATA_SPEC_FIXED": "1"`, `"STRATA_PREFILL_CPU_SHARE": "0"`, `"STRATA_PREFILL_HOST_PLAN": "0"`
   - Plus `"STRATA_RDNA_OFF": "1024"` so DFlash2 on matches DFlash2 off (`20 / 20`) at 0% speed cost.
@@ -73,9 +77,10 @@
   <img src="docs/assets/windows-7900xtx-engines-128k.svg" alt="Local 128K Engine Check: This fork 179.6 tok/s vs 6 other Windows engines" width="100%" />
 </p>
 
-### Quick engine check (same settings, one PC)
+*Quick one-PC Windows baseline (`128K` max context, no drafter, thinking off, greedy, BetterBench `0.6.1`, 20 passes). Other engines ran on their default settings — not individually tuned. Linux-only engines (`vLLM`, `SGLang`) were not tested.*
 
-A quick test, not a full shoot-out. The AI found and set up the engines it could run on Windows on this PC and ran each with its default settings: **128K max context, no drafter, thinking off, greedy, BetterBench 0.6.1 decode, 20 passes**. With only one PC and limited time I couldn't tune the others or try my tweaks on them, so these are not their best results. Linux-only engines (vLLM, SGLang) were not tested.
+<details>
+<summary><b>Full 128K engine check table (BetterBench score, TTFT, 2K / 25K / 89K prompt reads)</b></summary>
 
 | Engine | tok/s (median) | BetterBench score | First token | Prompt read 2K / 25K / 89K (tok/s) | Same reply, 20 repeats |
 | :--- | ---: | ---: | ---: | ---: | :---: |
@@ -88,6 +93,8 @@ A quick test, not a full shoot-out. The AI found and set up the engines it could
 | llama.cpp Vulkan (b13171) | 46.3 | 46.4 | 366 ms | 443 / 455 / 53 | 7 / 20 |
 
 *¹ With `--adapt-swaps 0` and `STRATA_PREFILL_CPU_SHARE=0`; full exact mode was not run at these settings. With DFlash2 on, this fork is much faster again (see Benchmarks below). LM Studio and Ollama were set up but not finished.*
+
+</details>
 
 ---
 
@@ -194,7 +201,7 @@ Windows automatically keeps **1,280 MiB** of VRAM free so the display driver nev
 | **BF16 Layer Link** | In-flight BF16 hyper-connection read (`rdna_gr.cu`, default with `STRATA_HC_Q8=0`) | Faster exact BF16 read with zero 8-bit drift |
 | **Long-Context QSA** | Exact two-pass block scorer + split/sample top-k on HIP RDNA3 | 250K prefill `40.2 → 38.1 s` (**-5.3%**), plain decode `+6.0%` |
 | **Repeatability Fix** | `STRATA_RDNA_OFF=1024` in `rdna_mmvq.cu` + 7 exact-mode defaults | 100% identical replies across restarts up to `1M` |
-| **Windows Kit** | [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md), [`build-windows-template.bat`](build-windows-template.bat), [`config-template-256k-bf16.json`](config-template-256k-bf16.json) | Clean no-admin build & local-only (`127.0.0.1`) setup |
+| **Windows Kit** | [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md), [`WINDOWS_AGENT_SETUP.md`](WINDOWS_AGENT_SETUP.md), [`build-windows-template.bat`](build-windows-template.bat), [`config-template-256k-bf16.json`](config-template-256k-bf16.json) | Clean no-admin build, agent runbook & local-only (`127.0.0.1`) setup |
 
 Full kernel details, kept/dropped switches, and rollback steps: **[`KERNELS_AND_CHANGES.md`](KERNELS_AND_CHANGES.md)**.
 
@@ -202,7 +209,14 @@ Full kernel details, kept/dropped switches, and rollback steps: **[`KERNELS_AND_
 
 ## 🎯 Accuracy (exact mode)
 
-Every kept speedup passed our automated AI test gate with **zero measured drift** vs turning it off *(measured on this PC — not a personal guarantee across all systems)*:
+<p align="center">
+  <img src="docs/assets/windows-7900xtx-accuracy.svg" alt="Accuracy and Bit-Exact Verification Gate: 0.000 KL, 44/44 parity, 160/160 restart exact up to 1M, 20/20 DFlash2 on vs off" width="100%" />
+</p>
+
+Every kept speedup passed our automated AI test gate with **zero measured drift** vs turning it off *(measured on this PC — not a personal guarantee across all systems)*.
+
+<details>
+<summary><b>Full verification checklist (parity, logits, needles &amp; restart checks)</b></summary>
 
 - ✅ **`44 / 44`** greedy replies identical at both **256K** and **512K**
 - ✅ **`0.000 KL`** & **`0`** max first-token logit diff up to **500K**
@@ -210,6 +224,8 @@ Every kept speedup passed our automated AI test gate with **zero measured drift*
 - ✅ **`0 / 2.33M`** QSA queries differed at 250K · **`43 / 43`** clean-rebuild parity match
 - ✅ **Same reply after a restart** at `250K`, `500K`, and `1M` (`987K`-token prompt) with DFlash2 on · **`160 / 160`** short replies
 - ✅ **DFlash2 on** gives the same replies as **DFlash2 off** (`20 / 20`) with `STRATA_RDNA_OFF=1024`, at no speed cost
+
+</details>
 
 <details>
 <summary><b>Want even more speed? Faster non-exact options tested &amp; left off (with KL drift)</b></summary>
@@ -230,7 +246,11 @@ See [`KERNELS_AND_CHANGES.md`](KERNELS_AND_CHANGES.md) for the complete list.
 
 ## 🚀 Quick Start
 
-Full step-by-step instructions (including optional **MTP 5** setup): **[`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md)**.
+<p align="center">
+  <img src="docs/assets/windows-7900xtx-quickstart.svg" alt="Quick Start: Clone windows-7900xtx, Build with build-windows-template.bat, Pack model via AGENT_SETUP.md, Run config-template-256k-bf16.json" width="100%" />
+</p>
+
+Full step-by-step instructions (including optional **MTP 5** & **Fast Mode**): **[`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md)** · Using an AI coding agent? Use **[`WINDOWS_AGENT_SETUP.md`](WINDOWS_AGENT_SETUP.md)**.
 
 ```powershell
 git clone -b windows-7900xtx https://github.com/DovaSinS/Carnelian.git C:\AI\Carnelian
@@ -238,8 +258,17 @@ cd C:\AI\Carnelian
 ```
 
 1. **Build:** run [`build-windows-template.bat`](build-windows-template.bat) (space-free path, auto-downloads ROCm wheels, no admin or HIP SDK needed).
-2. **Prepare model:** follow Carnelian's `docs/AGENT_SETUP.md` (sections 3 & 4).
+2. **Prepare model:** follow Carnelian's [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md) (sections 3 & 4).
 3. **Run locally:** update paths in [`config-template-256k-bf16.json`](config-template-256k-bf16.json) (local-only `127.0.0.1:8080`, exact mode on by default) and start the server.
+
+<details>
+<summary><b>🤖 Copy-paste prompt for Claude Code / Antigravity / AI coding agents</b></summary>
+
+```text
+Follow WINDOWS_AGENT_SETUP.md in this repo to preflight, build, and configure Carnelian on my RX 7900 XTX (Windows, space-free paths, no admin, local 127.0.0.1:8080 only). Ask me before downloading large model weights or changing any paths outside C:\AI\.
+```
+
+</details>
 
 ---
 
