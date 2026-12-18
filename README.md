@@ -177,6 +177,7 @@ Every kept speedup passed our automated AI test gate with **zero measured drift*
 - ✅ **Logit & kernel parity:** **`0.000 KL`** & `0` max logit diff up to `500K` · **`44 / 44`** greedy replies identical at `256K` & `512K` · **`0 / 2.33M`** QSA queries differed at `250K` · **`43 / 43`** clean-rebuild match
 - ✅ **Restart & drafter parity:** **`160 / 160`** short replies and **`250K` / `500K` / `1M`** (`987K`) exact after restart · **`20 / 20`** DFlash2 on = off with `STRATA_RDNA_OFF=1024` (0% speed cost)
 - ✅ **Long-context checks:** **Needles PASS** at `24K`, `85K`, `250K`, and `500K` (`7429`) · **`8 / 8`** fact checks
+- ✅ **Prompt-reading switches (2026-12-17):** `STRATA_KV_STAGE_FIT=1` on vs off: **byte-identical** replies and first-token logits for 8 prompts from `300` tokens to `500K` (`1M` max context) · `STRATA_KV_HOST_DMA=1` on vs off: **byte-identical** at `256K`, `512K` and `1M` max context · both on vs both off on this build (2026-12-19): **byte-identical** for 14 prompts from `300` tokens to `~1M`, and with the prompt cache on (three-turn chat + shared `24K` prefix)
 
 <details>
 <summary><b>🧪 Faster non-exact options tested &amp; dropped (with measured KL drift)</b></summary>
@@ -186,7 +187,6 @@ Several options tested **faster** than this exact setup, but were left off or dr
 - `HC_REQ8` group (~+4% drafted decode): worst-word KL spike `5.62`
 - Tuned `hipBLASLt` GEMM table (**+8.3% 250K prefill**): KL up to `0.089`
 - WMMA BF16 GEMMs (**~+7% prefill**): KL `0.080` at 25K · Router WMMA (+1.0–1.3%): KL `0.0078`
-- `STRATA_KV_HOST_DMA=1` (+1.4% prefill): KL `0.00012` at 89K/512K
 - `STRATA_XTX_FUSE` bits `1` and `64`: mean KL `0.043` / `0.038`
 
 See [`KERNELS_AND_CHANGES.md`](KERNELS_AND_CHANGES.md) for the complete list.
@@ -203,6 +203,7 @@ See [`KERNELS_AND_CHANGES.md`](KERNELS_AND_CHANGES.md) for the complete list.
 | **BF16 Layer Link** | In-flight BF16 hyper-connection read (`rdna_gr.cu`, default with `STRATA_HC_Q8=0`) | Faster exact BF16 read with zero 8-bit drift |
 | **Long-Context QSA** | Exact two-pass block scorer + split/sample top-k on HIP RDNA3 | 250K prefill `40.2 → 38.1 s` (**-5.3%**), plain decode `+6.0%` |
 | **Repeatability Fix** | `STRATA_RDNA_OFF=1024` in `rdna_mmvq.cu` + 7 exact-mode defaults | 100% identical replies across restarts up to `1M` |
+| **Prompt Read** | `STRATA_KV_STAGE_FIT=1` (KV staging pool sized to the prompt, not the whole context) + `STRATA_KV_HOST_DMA=1` (KV copies on the DMA engine), both exact in our tests | Stage fit: `300`-token prompts **+23%**, `1.2K` **+29%**, `5K` +4%, `25K`+ +0–2% · DMA: +2.5–2.8% at `25K`–`89K` *(measured at `1M` max context)* |
 | **Windows Kit** | [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md), [`WINDOWS_AGENT_SETUP.md`](WINDOWS_AGENT_SETUP.md), [`WINDOWS_WDDM_NOTES.md`](WINDOWS_WDDM_NOTES.md), [`check-windows-setup.bat`](check-windows-setup.bat), [`build-windows-template.bat`](build-windows-template.bat), [`config-template-256k-bf16.json`](config-template-256k-bf16.json) | Clean no-admin build, preflight debug check, WDDM notes & local-only (`127.0.0.1`) setup |
 
 Full kernel details, kept/dropped switches, and rollback steps: **[`KERNELS_AND_CHANGES.md`](KERNELS_AND_CHANGES.md)**.

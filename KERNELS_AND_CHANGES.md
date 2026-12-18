@@ -137,6 +137,21 @@ sizes, and it passes both with and without `STRATA_Q4_OPT`.
   `STRATA_PREFILL_CPU_SHARE=0`, and `STRATA_PREFILL_HOST_PLAN=0` keep floating-point reduction order fixed across
   runs and restarts (`160 / 160` short replies and identical replies after restarts at `250K`, `500K`, and `1M` / `987K`).
 
+### 9. Prompt reading: STRATA_KV_STAGE_FIT=1 and STRATA_KV_HOST_DMA=1 (2026-12-17, re-checked 2026-12-19)
+
+- **`STRATA_KV_STAGE_FIT=1` (`prefill.cpp`, `generate.cpp`, new):** with the KV streamed from RAM (`--kv-resident` below
+  `--max-context`), the prompt path sized its KV staging pool (in lent expert slots) for the whole context, even for
+  a 300-token prompt. The switch sizes it for the request's own prompt (+4096 cells). Off by default.
+  Measured at `--max-context 1048576`: prompt reading `300` tokens +23%, `1.2K` +29%, `5K` +4%, `25K` and longer +0-2%.
+  At the template's 256K the pool is smaller, so the gain should be smaller too (not measured).
+- **`STRATA_KV_HOST_DMA=1` (upstream switch):** KV copies on the DMA engine. Prompt reading +2.8% at 25K and +2.5% at
+  89K. An earlier test listed it as not exact (one small change at 89K / 512K); a re-test at 256K, 512K and 1M max
+  context (7-8 prompts each) did not show that.
+- **Exactness:** `STRATA_KV_STAGE_FIT` on vs off gave byte-identical replies and first-token logits for 8 prompts from
+  300 tokens to 500K (`1M` max context). `STRATA_KV_HOST_DMA` on vs off: the same at 256K, 512K and 1M. Both on vs both off on this build
+  (2026-12-19, `1M` max context): 14/14 replies and 15/15 first-token logit dumps byte-identical for prompts from 300
+  tokens to ~1M, and 6/6 replies and 7/7 dumps with the prompt cache on (three-turn chat and a shared 24K prefix).
+
 ## Switches kept (the tested setup)
 
 These are set in `config-template-256k-bf16.json`:
@@ -160,6 +175,8 @@ These are set in `config-template-256k-bf16.json`:
 | `STRATA_PREFILL_CPU_SHARE` | `0` (exact mode: keep CPU out of prompt reading) |
 | `STRATA_PREFILL_HOST_PLAN` | `0` (exact mode) |
 | `STRATA_RDNA_OFF` | `1024` (fixes DFlash2 on-vs-off rounding differences at 0% speed cost) |
+| `STRATA_KV_STAGE_FIT` | `1` (KV staging pool sized to the prompt: short prompts read faster; exact in tests at 1M) |
+| `STRATA_KV_HOST_DMA` | `1` (KV copies on the DMA engine: prompt reading +2.5-2.8%; exact in tests at 256K-1M) |
 
 These are on by default for a discrete RDNA3 card, with no setting needed: `STRATA_SELECT_TWO_PASS`,
 `STRATA_TOPK_SAMPLE` and `STRATA_SELECT_LONG`. The engine log line `exact speed switches on by default` shows them.
@@ -168,7 +185,6 @@ These are on by default for a discrete RDNA3 card, with no setting needed: `STRA
 
 | Tried | Speed | Why dropped |
 |---|---|---|
-| `STRATA_KV_HOST_DMA=1` (KV copies on the DMA engine) | 1.4% faster prompt reading | Not bit-exact: an 89K prompt at the 512K setting changed (KL 0.00012, logit diff up to 0.278). Also under the 5% bar. |
 | hipBLASLt GEMM table tuned for this model | 250K prompt 8.3% faster | Not bit-exact: KL up to 0.089, some long replies changed. No tuned kernel gives the same bits as the default. |
 | rocBLAS alternative kernels | - | Only one faster bit-identical kernel, for one small shape. No real gain. |
 | All BF16 GEMMs on WMMA (`STRATA_WMMA_GEMM=1`) | Prompt reading about 7% faster | KL 0.080 at 25K. |
