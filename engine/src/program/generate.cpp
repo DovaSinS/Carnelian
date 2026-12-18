@@ -22250,6 +22250,16 @@ int main(int argc, char** argv) {
                 seg_lend = 0;
                 if (pf_parts.empty()) return true;                     // its own buffers: nothing to lend
                 const auto t_ln = Clock::now();
+                // STRATA_KV_STAGE_FIT=1 (opt-in, one GPU, no batch slots): the KV staging pool in the lent slots is carved for
+                // this request's prompt (its n tokens + 4096 cells), not the whole context - fewer slots lent and refilled.
+                // Before every part_slots / relayout below; a layout carved for another size is carved again.
+                static const bool stage_fit = [] { const char* v = std::getenv("STRATA_KV_STAGE_FIT"); return v != nullptr && v[0] == '1'; }();
+                if (stage_fit)
+                    strata::prefill::Prefill::set_stage_cells(pf_parts.size() == 1 && stages.empty() && !multi_gpu && !peer.valid() &&
+                                                              !o.prefill_head_alias && o.batch <= 1 ? (int64_t) n + 4096 : 0);
+                // back to the whole context when lend returns: every sizing outside it (the auto chunk, the VRAM plan) stays
+                // as without the switch; the layout carved here keeps its own count (layout_stage_cells)
+                struct StageFitOff { bool on; ~StageFitOff() { if (on) strata::prefill::Prefill::set_stage_cells(0); } } stage_fit_off{stage_fit};
                 // what this segment needs, capped by the configured chunk: a request lends only what its own
                 // prompt needs, so a large chunk costs a short prompt nothing
 #if defined(STRATA_PREFILL_FUSED) && !defined(STRATA_PREFILL_MMQ)
@@ -22368,7 +22378,8 @@ int main(int argc, char** argv) {
                                          (long long) need_p, (long long) (p.cache->slots() - p.first));
                         first = (int32_t) (p.cache->slots() - need_p);
                     }
-                    if (want_p != p.sp->chunk() || first != p.first_now || (tail_p >= 0 && tail_p != p.sp->layout_tail())) {
+                    if (want_p != p.sp->chunk() || first != p.first_now || (tail_p >= 0 && tail_p != p.sp->layout_tail()) ||
+                        p.sp->layout_stage_cells() != strata::prefill::Prefill::stage_cells()) {   // STRATA_KV_STAGE_FIT
                         const auto t_rl = Clock::now();
                         if (!p.sp->relayout(want_p, p.cache->device_slot(first), part_bytes(p, first), e, tail_p)) return false;
                         p.first_now = first;

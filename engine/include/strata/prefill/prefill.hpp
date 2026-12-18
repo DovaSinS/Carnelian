@@ -95,6 +95,12 @@ public:
     /// The tail the layout in place was carved with (-1: the default, floor - 1), and the MMQ tokens a chunk below the
     /// floor may bring into it (a layout that is not fused takes any chunk it has: INT64_MAX).
     int64_t layout_tail() const;
+    /// STRATA_KV_STAGE_FIT=1 (opt-in, set by the serve loop per request): the KV staging pool of a streamed session is
+    /// carved for `cells` cells (0: every page of the context, as always).  Set before `bytes_needed` and `relayout`;
+    /// `layout_stage_cells` is what the layout in place was carved with.
+    static void set_stage_cells(int64_t cells);
+    static int64_t stage_cells();
+    int64_t layout_stage_cells() const;
     int64_t tail_room() const;
     /// True when a layout for `chunk` is the fused one, whose MoE buffers carry a tail (see relayout).
     static bool tail_matters(int64_t chunk, bool src);

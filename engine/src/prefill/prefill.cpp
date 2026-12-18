@@ -1844,6 +1844,7 @@ struct Prefill::Impl {
     // KV streaming: one layer's whole K/V, staged from the host copy per layer and chunk (identity layout)
     strata::kernels::KvHostPools stage;
     int32_t* ident_table = nullptr;
+    int64_t stage_cells = 0;                 // STRATA_KV_STAGE_FIT: the cells the staging pool of this layout holds (0: all)
     cudaStream_t kv_copy = nullptr;
     cudaEvent_t kv_released = nullptr, kv_ready = nullptr;
     // layer split: the device, and the hand-off to the next stage (two pinned chunk buffers, used in turn)
@@ -1902,6 +1903,10 @@ namespace {
 // streamed run lends the prompt path exactly the slots a resident one does (a lent expert runs on the CPU, which
 // rounds differently: without this an A/B compares two expert placements as well as two KV placements)
 bool stage_own() { static const bool v = std::getenv("STRATA_KV_STAGE_OWN") != nullptr; return v; }
+// STRATA_KV_STAGE_FIT=1 (Prefill::set_stage_cells, 0 = off): the staging pool holds the cells this request can reach, not
+// the whole context (1.03 GiB of lent expert slots at 1M).  Identity layout as before, so every cell a reader names
+// (all below the prompt's end) is at the same offset in its array; only the arrays' lengths and addresses change.
+std::atomic<int64_t> g_stage_cells{0};
 void take_stage(Alloc& o_borrowed, const core::SessionState& ss, const strata::kernels::QsaShapes& s,
                 strata::kernels::KvHostPools& st, bool& ok) {
     const core::QsaState& q0 = ss.qsa_states[ss.qsa_primary()];
@@ -1910,7 +1915,9 @@ void take_stage(Alloc& o_borrowed, const core::SessionState& ss, const strata::k
     Alloc own;
     own.owned = o_borrowed.owned;
     Alloc& o = stage_own() ? own : o_borrowed;
-    const size_t rows = (size_t) q0.n_pages * s.n_head_kv * s.page_size;
+    const int64_t fit = g_stage_cells.load();
+    const int64_t pages = fit > 0 ? std::min<int64_t>(q0.n_pages, (fit + s.page_size - 1) / s.page_size) : q0.n_pages;
+    const size_t rows = (size_t) pages * s.n_head_kv * s.page_size;
     if (q0.kv_hybrid) {   // K8V4: the three runs of kKvHybrid; pools_of() then reads as the hybrid pools (mode 3)
         st.k_q = o.take<int8_t>(rows * s.head_dim, ok);
         st.k_scale = o.take<uint16_t>(rows * (s.head_dim / 64), ok);
@@ -3312,6 +3319,7 @@ bool Prefill::carve(size_t T, void* alloc) {
     m.ple_emb = o.take<float>(T * N, ok);
     m.ple_norm = o.take<float>((size_t) strata::kernels::NG_HC_DIM, ok);
     take_stage(o, ss, s, m.stage, ok);
+    m.stage_cells = g_stage_cells.load();   // STRATA_KV_STAGE_FIT: what this layout's staging pool was carved for
     m.T = (int64_t) T;
     m.group_cap = pf_group_scratch() && !m.fused_bufs ? group_cap_rows(T, m.g->n_expert) : 0;
     if (m.group_cap > 0 || hcr) {   // activation evidence: once per layout (a chunk size), what the switches took
@@ -3365,6 +3373,9 @@ bool Prefill::relayout(int64_t chunk, void* borrow, uint64_t borrow_bytes, std::
 
 int64_t Prefill::chunk() const { return impl_->T; }
 int64_t Prefill::layout_tail() const { return impl_->tail_req; }
+void Prefill::set_stage_cells(int64_t cells) { g_stage_cells.store(cells > 0 ? cells : 0); }
+int64_t Prefill::stage_cells() { return g_stage_cells.load(); }
+int64_t Prefill::layout_stage_cells() const { return impl_->stage_cells; }
 int64_t Prefill::tail_room() const {
     const Impl& m = *impl_;
     if (!m.fused_bufs) return std::numeric_limits<int64_t>::max();   // MMQ-sized buffers: any chunk the layout has
