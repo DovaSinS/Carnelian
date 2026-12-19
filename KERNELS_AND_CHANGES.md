@@ -59,8 +59,8 @@ The bits in the tested value `STRATA_XTX_FUSE=169225346`, as the code comments d
 | 33554432 | The draft layer's input norms and quantize in one launch |
 | 134217728 | The indexer tail's snapshot in the same launch |
 
-Bits 1 and 64 were dropped: they were not bit-exact. Bit 4194304 needs the dropped `HC_REQ8` path. Add 512 when you
-use the MTP drafter instead of DFlash2.
+Bits 1 and 64 were dropped: they were not bit-exact. Bit 4194304 needs the dropped `HC_REQ8` path. Bit 512 fuses the MTP draft step: the template
+adds it (`169225858`) now that MTP is the default drafter. Use `169225346` with DFlash2.
 
 ### 3. Hyper-connection read with the weights in flight (bit-exact)
 
@@ -131,11 +131,12 @@ sizes, and it passes both with and without `STRATA_Q4_OPT`.
 ### 8. Repeatability fix: STRATA_RDNA_OFF=1024 and exact-mode defaults
 
 - **`STRATA_RDNA_OFF=1024` (`rdna_mmvq.cu`):** turns off the 4+ column `Q5_K` `rdna_kq_mmvq2` rounding-order difference so
-  DFlash2 on gives the exact same replies as DFlash2 off (`20 / 20`) at 0% speed cost.
+  DFlash2 on gives the exact same replies as DFlash2 off (`20 / 20`) at 0% speed cost. MTP on vs no drafter is not word-for-word equal (`143 / 160` short replies match); with MTP on, replies still repeat exactly, run after run and after a restart.
 - **Exact-mode repeatability defaults (`config-template-256k-bf16.json`):** `--pcie-frac 0`, `--adapt-swaps 0`,
   `STRATA_EXPERT_SLOTS_MAX=9000` (`8000` above 256K max context), `STRATA_IQ_MT_MIN=1`, `STRATA_SPEC_FIXED=1`,
   `STRATA_PREFILL_CPU_SHARE=0`, and `STRATA_PREFILL_HOST_PLAN=0` keep floating-point reduction order fixed across
-  runs and restarts (`160 / 160` short replies and identical replies after restarts at `250K`, `500K`, and `1M` / `987K`).
+  runs and restarts (`160 / 160` short replies and identical replies after restarts at `250K`, `500K`, and `1M` / `987K`;
+  with DFlash2 on 2026-12-14 and again with MTP on 2026-12-19).
 
 ### 9. Prompt reading: STRATA_KV_STAGE_FIT=1 and STRATA_KV_HOST_DMA=1 (2026-12-17, re-checked 2026-12-19)
 
@@ -159,7 +160,7 @@ These are set in `config-template-256k-bf16.json`:
 | Switch | Value |
 |---|---|
 | `STRATA_HC_Q8` | `0` (full-precision BF16 hyper-connection link) |
-| `STRATA_XTX_FUSE` | `169225346` |
+| `STRATA_XTX_FUSE` | `169225858` with MTP (the template's default drafter), `169225346` with DFlash2 |
 | `STRATA_VERIFY_FLUSH_US` | `100` |
 | `STRATA_VERIFY_DEVICE_HITS` | `1` |
 | `STRATA_FUSE_CONVAB` | `1` |
@@ -174,7 +175,7 @@ These are set in `config-template-256k-bf16.json`:
 | `STRATA_SPEC_FIXED` | `1` (exact mode: fixed draft step sizing) |
 | `STRATA_PREFILL_CPU_SHARE` | `0` (exact mode: keep CPU out of prompt reading) |
 | `STRATA_PREFILL_HOST_PLAN` | `0` (exact mode) |
-| `STRATA_RDNA_OFF` | `1024` (fixes DFlash2 on-vs-off rounding differences at 0% speed cost) |
+| `STRATA_RDNA_OFF` | `1024` (fixes DFlash2 on-vs-off rounding differences at 0% speed cost; MTP on vs no drafter still differs on some replies) |
 | `STRATA_KV_STAGE_FIT` | `1` (KV staging pool sized to the prompt: short prompts read faster; exact in tests at 1M) |
 | `STRATA_KV_HOST_DMA` | `1` (KV copies on the DMA engine: prompt reading +2.5-2.8%; exact in tests at 256K-1M) |
 
@@ -198,7 +199,7 @@ These are on by default for a discrete RDNA3 card, with no setting needed: `STRA
 
 ## How to roll back
 
-- **Switch from Exact Mode to Fast Mode (~31% faster writing, slight run-to-run variation):** remove the 7 exact-mode
+- **Switch from Exact Mode to Fast Mode (~26% faster writing, slight run-to-run variation):** remove the 7 exact-mode
   repeatability settings (`--pcie-frac 0`, `--adapt-swaps 0`, `STRATA_EXPERT_SLOTS_MAX`, `STRATA_IQ_MT_MIN`,
   `STRATA_SPEC_FIXED`, `STRATA_PREFILL_CPU_SHARE`, `STRATA_PREFILL_HOST_PLAN`) from `config-template-256k-bf16.json`
   and restart the server.

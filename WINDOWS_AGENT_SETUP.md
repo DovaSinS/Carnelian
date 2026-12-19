@@ -2,7 +2,7 @@
 
 Runbook for **Claude Code**, **Antigravity**, **Codex**, or any coding agent setting up this `windows-7900xtx` fork on a Windows 10/11 PC with a single **AMD Radeon RX 7900 XTX (24 GB, `gfx1100`)**.
 
-For manual human instructions (and optional MTP 5 setup), see [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md). For upstream Linux/general model prep details, see [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md).
+For manual human instructions (and optional DFlash2 setup), see [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md). For upstream Linux/general model prep details, see [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md).
 
 ---
 
@@ -68,12 +68,13 @@ robocopy C:\AI\Carnelian\dist\strata-windows-x64-hip C:\AI\Carnelian\dist\eng /E
 
 Follow [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md) sections **3 & 4** using `C:\AI\Carnelian\.venv\Scripts\python.exe` for every Python script:
 
-1. Download **Qwen4-35B-A3B `UD-IQ4_XS`** trunk + shard 2 n-gram table (`Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf`) + **DFlash2 Q8** (`RadixArk/Qwen4-35B-A3B-Dflash2`) — ask user confirmation before downloading large weights.
+1. Download **Qwen4-35B-A3B `UD-IQ4_XS`** trunk + shard 2 n-gram table (`Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf`) + Unsloth's **MTP sidecar** (`MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf` from https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/MTP, 2.0 GB; tested: SHA-256 `09ee7bbed8eb6e8108c4d5eadbfb34f24e899a74ebae65a6675e7b0d660d7cf6`, the 2026-12-07 update; see `docs/QWEN4_35B.md` section 9) — ask user confirmation before downloading large weights.
 2. Run in order:
    - `terminal\tools\qwen4_split_gguf.py`
    - `terminal\tools\iq_pack.py --compat-bf16`
    - `terminal\tools\qwen4_neutral_profile.py`
-   - `terminal\tools\dflash2_pack.py`
+   - `terminal\tools\mtp_qwen4_rt.py --gguf <sidecar> --out C:\AI\models\qwen4-35b-a3b\mtp-rt` (the template's `--mtp` folder)
+   - DFlash2 instead of MTP (optional): `terminal\tools\dflash2_pack.py` and the DFlash2 steps in `WINDOWS_GUIDE.md`
 
 ---
 
@@ -82,7 +83,7 @@ Follow [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md) sections **3 & 4** using `C:
 1. Copy `config-template-256k-bf16.json` to `C:\AI\Carnelian\terminal\config-256k-bf16.json`.
 2. Replace `C:\\AI\\...` placeholder paths with the user's real space-free paths (escaped `\\` in JSON), set `"gpu"` (`0` or `1`), and keep `"host": "127.0.0.1"`.
 3. **Exact Mode (default in template):** Keeps `--pcie-frac 0`, `--adapt-swaps 0`, `STRATA_EXPERT_SLOTS_MAX=9000` (change to **`8000`** if `--max-context` is `524288` or `1048576`), `STRATA_IQ_MT_MIN=1`, `STRATA_SPEC_FIXED=1`, `STRATA_PREFILL_CPU_SHARE=0`, `STRATA_PREFILL_HOST_PLAN=0`, and `STRATA_RDNA_OFF=1024`.
-4. **Optional Fast Mode (~31% faster writing):** Only if the user requests maximum daily speed instead of identical post-restart wording, remove those 7 repeatability switches (keep `STRATA_RDNA_OFF=1024`).
+4. **Optional Fast Mode (~26% faster writing):** Only if the user requests maximum daily speed instead of identical post-restart wording, remove those 7 repeatability switches (keep `STRATA_RDNA_OFF=1024`).
 
 ---
 

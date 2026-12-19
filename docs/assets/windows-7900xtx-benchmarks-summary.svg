@@ -34,7 +34,7 @@
   <rect x="42" y="20" width="1116" height="3" rx="1.5" fill="url(#accentLine)" opacity="0.85"/>
 
   <text x="42" y="58" class="f title">Fast Mode Benchmarks · BetterBench 0.6.1 &amp; Long-Context</text>
-  <text x="42" y="81" class="f sub">Windows 10 · RX 7900 XTX (OC/UV water loop) · UD-IQ4_XS · BF16 · --kv int8 · thinking off · Exact Mode ~24% slower on short chats</text>
+  <text x="42" y="81" class="f sub">Windows 10 · RX 7900 XTX (OC/UV water loop) · UD-IQ4_XS · BF16 · --kv int8 · thinking off · Exact Mode ~21% slower on short chats (MTP)</text>
 
   <!-- Left Panel: BetterBench 0.6.1 -->
   <g class="f">

@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  Windows 10/11 bit-exact fork of <a href="https://github.com/android-imdad/Carnelian">Carnelian</a> (<a href="https://github.com/Niko1221/Strata">Strata</a>) for a single <b>AMD RX 7900 XTX (24 GB)</b> running <b>Qwen4-35B-A3B (UD-IQ4_XS)</b> up to <b>1M context</b>, with an optional fast mode.<br/>
+  Windows 10/11 bit-exact fork of <a href="https://github.com/android-imdad/Carnelian">Carnelian</a> (<a href="https://github.com/Niko1221/Strata">Strata</a>) for a single <b>AMD RX 7900 XTX (24 GB)</b> running <b>Qwen4-35B-A3B (UD-IQ4_XS)</b> up to <b>1M context</b>, with the <b>MTP drafter by default</b> and an optional fast mode.<br/>
   Built on Carnelian <code>b6f15be</code> · Shared upstream in <a href="https://github.com/android-imdad/Carnelian/issues/10"><b>Carnelian Issue #10</b></a>.
 </p>
 
@@ -27,7 +27,7 @@
 ## ⚖️ Exact vs. Fast Mode
 
 <p align="center">
-  <img src="docs/assets/windows-7900xtx-exact-vs-fast.svg" alt="Exact Mode vs Fast Mode: 244.6 tok/s default with 160/160 restart parity up to 1M vs 321.5 tok/s optional Fast Mode" width="100%" />
+  <img src="docs/assets/windows-7900xtx-exact-vs-fast.svg" alt="Exact Mode vs Fast Mode with MTP: 238.8 tok/s default with 160/160 restart parity up to 1M vs 301.4 tok/s optional Fast Mode" width="100%" />
 </p>
 
 <details>
@@ -35,18 +35,24 @@
 
 **Update (2026-12-14):** Earlier accuracy checks ran with the audit tool's repeat switches turned on, while the template left them off. A new 20-repeat & restart benchmark showed that without them, the exact same prompt can flip a few words between runs or after a restart — especially at `1M` max context. The template is now **bit-exact by default**, with **Fast Mode optional**.
 
-| DFlash2 on · greedy · 1M max-ctx cap | Exact Mode *(default)* | Fast Mode *(optional)* |
+**Update (2026-12-19):** The template now uses the **MTP drafter** instead of DFlash2, because it writes faster in real coding work (see [Benchmarks](#-benchmarks)). The table below is re-measured with MTP.
+
+| MTP on · greedy · 1M max-ctx cap | Exact Mode *(default)* | Fast Mode *(optional)* |
 | :--- | :---: | :---: |
-| **Short-chat writing** *(20-pass median / BB score)* | **244.6 tok/s** *(226.1)* | **321.5 tok/s** *(303.8, ~31% faster)* |
-| **First token** | 351 ms | **210 ms** |
-| **Filled-prompt writing** *(250K / 500K / 1M)* | **146 / 127 / 114–118 tok/s** | not tested |
+| **Short-chat writing** *(20-pass median / BB score)* | **238.8 tok/s** *(224.5)* | **301.4 tok/s** *(282.7)* · ~26% faster |
+| **First token** | 284 ms | **160 ms** |
+| **Filled-prompt writing** *(250K / 500K / 1M)* | **160–164 / 139–141 / 128 tok/s** | not tested |
 | **Same reply after a restart** *(160 replies)* | **160 / 160** | 36 / 160 |
-| **Same reply, 20 repeats in one run** | **20 / 20** | 4 / 20 |
+| **Same reply, 20 repeats in one run** | **20 / 20** | every repeat differed |
 | **Same reply after a restart** *(250K / 500K / 1M)* | ✅ / ✅ / ✅ | not tested |
 
+*Speeds measured 2026-12-19 with enough free RAM (see Memory Footprint below). A first fast run that morning, while the PC was short on free RAM, gave 175 tok/s; the rerun with RAM free gave 301.4, and a quick 3-pass check agreed (300.4). The fast restart cell compares those two fast runs.*
+
+*With DFlash2 instead (2026-12-14): 244.6 tok/s exact / 321.5 fast on the same short chats, 146 / 127 / 114–118 tok/s at 250K / 500K / 1M, and the same 160 / 160 restart result. DFlash2 is quicker on these short chats; MTP writes faster on long prompts and in real coding work.*
+
 **Speed vs. exactness — what you actually gain or lose:**
-- **Why Fast Mode is ~31% faster:** It packs as many experts into free VRAM as fit at that moment, dynamically swaps hot experts in and out, and lets the CPU help read prompts. That changes floating-point addition order slightly from run to run, so a near-tie word can flip. **Model intelligence is the same** for everyday chat and coding — it just isn't word-for-word identical across restarts.
-- **Why Exact Mode (default) is ~24% slower:** It locks VRAM expert slots to a fixed count (`9,000`, or `8,000` above 256K max context) and turns off dynamic expert swapping and CPU prompt sharing so the math runs in the exact same order every time — giving **100% identical replies** even across restarts up to **1M (`987K`)** context.
+- **Why Fast Mode is ~26% faster:** It packs as many experts into free VRAM as fit at that moment, dynamically swaps hot experts in and out, and lets the CPU help read prompts. That changes floating-point addition order slightly from run to run, so a near-tie word can flip. **Model intelligence is the same** for everyday chat and coding — it just isn't word-for-word identical across restarts.
+- **Why Exact Mode (default) is ~21% slower:** It locks VRAM expert slots to a fixed count (`9,000`, or `8,000` above 256K max context) and turns off dynamic expert swapping and CPU prompt sharing so the math runs in the exact same order every time — giving **100% identical replies** even across restarts up to **1M (`987K`)** context.
 
 </details>
 
@@ -57,7 +63,8 @@
   - `args`: `"--pcie-frac", "0", "--adapt-swaps", "0"`
   - `env`: `"STRATA_EXPERT_SLOTS_MAX": "9000"` (`"8000"` above 256K max context), `"STRATA_IQ_MT_MIN": "1"`, `"STRATA_SPEC_FIXED": "1"`, `"STRATA_PREFILL_CPU_SHARE": "0"`, `"STRATA_PREFILL_HOST_PLAN": "0"`
   - Plus `"STRATA_RDNA_OFF": "1024"` so DFlash2 on matches DFlash2 off (`20 / 20`) at 0% speed cost.
-- **To switch to Fast Mode (~31% faster writing):** remove those 7 exact-mode settings from `args` and `env` (keep `STRATA_RDNA_OFF=1024`).
+  - MTP on vs no drafter is **not** word-for-word equal: `143 / 160` short replies match. With MTP on, every reply still repeats exactly, run after run and after a restart.
+- **To switch to Fast Mode (~26% faster writing):** remove those 7 exact-mode settings from `args` and `env` (keep `STRATA_RDNA_OFF=1024`).
 - **Why all 7?** A quick test showed `--adapt-swaps 0` and `STRATA_PREFILL_CPU_SHARE=0` alone fix short-chat repeats (`20 / 20`), but long reads at 250K–1M still diverged after a restart until all 7 were enabled.
 
 </details>
@@ -85,7 +92,7 @@ A quick one-PC test, not a full shoot-out. The AI found and set up the engines i
 | Lemonade 2026.50.10 | 74.1 | 71.5 | 370 ms | 886 / 777 / 435 | 15 / 20 |
 | llama.cpp Vulkan (b13171) | 46.3 | 46.4 | 366 ms | 443 / 455 / 53 | 7 / 20 |
 
-*¹ With `--adapt-swaps 0` and `STRATA_PREFILL_CPU_SHARE=0`; full exact mode was not run at these settings. With DFlash2 on, this fork is much faster again (see Benchmarks below). LM Studio and Ollama were set up but not finished.*
+*¹ With `--adapt-swaps 0` and `STRATA_PREFILL_CPU_SHARE=0`; full exact mode was not run at these settings. With a drafter on (MTP or DFlash2), this fork is much faster again (see Benchmarks below). LM Studio and Ollama were set up but not finished.*
 
 </details>
 
@@ -96,6 +103,21 @@ A quick one-PC test, not a full shoot-out. The AI found and set up the engines i
 <p align="center">
   <img src="docs/assets/windows-7900xtx-benchmarks-summary.svg" alt="Fast Mode Benchmarks: BetterBench 0.6.1 (286.3 DFlash2 / 270.8 MTP 5) and Short to 500K Long-Context Sweep" width="100%" />
 </p>
+
+#### 🛠️ Why MTP is the default: real coding work
+
+A recorded 8-request Claude Code session (tools and all; for the bigger sizes, the same session with more source code in front), replayed at temp `0` with the prompt cache on, Fast Mode, `1M` max context. Writing speed over all requests:
+
+| Prompt size | MTP 5 *(default)* | DFlash2 Q8 | MTP gain |
+| :--- | ---: | ---: | ---: |
+| ~20K | **285.1** | 244.6 | +17% |
+| ~64K | **262.9** | 240.6 | +9% |
+| ~128K | **263.0** | 236.7 | +11% |
+| ~256K | **247.3** | 223.2 | +11% |
+| ~475K | **213.6** / **214.0** | — | — |
+| ~960K | **183.2** / **172.5** | — | — |
+
+*Measured 2026-12-17/18, one run per size (two MTP runs at ~475K / ~960K; DFlash2 was not run at those sizes). DFlash2 still wins short plain chats by about 5%. MTP reads prompts slower: 2–3% in a same-build test, and 6–14% at 25K–89K in the 2026-12-19 MTP runs vs the 2026-12-14 DFlash2 runs (different builds).*
 
 <details>
 <summary><b>📊 Raw benchmark tables (BetterBench 8-category, 2K–64K prefill &amp; Short–500K sweep)</b></summary>
@@ -115,6 +137,8 @@ A quick one-PC test, not a full shoot-out. The AI found and set up the engines i
 | **Weighted Median** | **286.3** | **270.8** | **163 ms / 12.3 ms** | **154 ms / 11.0 ms** |
 
 *Category weights: code 0.30, reasoning 0.20, prose 0.15, json 0.15, file_edit 0.10, summarization 0.10.*
+
+*Re-run 2026-12-19 on this build (same settings, `256K` max context, Fast Mode): MTP **274.8 tok/s** median (score `262.6`, first token `221 ms`). The 2026-12-14 DFlash2 run at the same settings gave `275.7` (score `264.3`): about even.*
 
 #### Cold Prompt Reading Sweep (2K – 64K)
 
@@ -154,7 +178,7 @@ A quick one-PC test, not a full shoot-out. The AI found and set up the engines i
 | **GPU** | AMD Radeon RX 7900 XTX 24 GB (`gfx1100`, AMD driver `32.0.32029.2010`) |
 | **GPU Tuning (OC/UV)** | Core target **3100 MHz** (~**3047 MHz** avg max), **1130 mV** UV, **VRAM 2700 MHz Fast Timing**, **+15% power limit** (**430 W** max). Looking into a software voltage-reporting mod (TBA — **not used** in these tests) |
 | **Cooling** | Custom water loop (~30 °C avg water temp) |
-| **Model & Drafter** | Qwen4-35B-A3B `UD-IQ4_XS` + DFlash2 Q8 or MTP 5 |
+| **Model & Drafter** | Qwen4-35B-A3B `UD-IQ4_XS` + MTP 5 *(default)* or DFlash2 Q8 |
 | **Precision & KV** | Full-precision BF16 layer link (`STRATA_HC_Q8=0`), `--kv int8`, `--kv-resident 32768` |
 
 #### Memory Footprint
@@ -163,6 +187,10 @@ A quick one-PC test, not a full shoot-out. The AI found and set up the engines i
 | **256K** | 2.58 GiB | 9,594 – 9,922 *(9,000 exact cap)* / 10,240 | 10,135 – 10,240 / 10,240 |
 | **512K** | 5.16 GiB | 9,684 *(8,000 exact cap)* / 10,240 | all 10,240 / 10,240 |
 | **1M** | 10.31 GiB | 10,076 auto *(8,000 exact cap)* / 10,240 | — |
+
+With MTP instead of DFlash2, `1M` gives 9,958 auto slots *(8,000 exact cap)*.
+
+**Free RAM matters at `1M`:** the engine wants about **48 GiB of free RAM when the server starts** (the `1M` KV, the n-gram table, its RAM copy of the experts, and the 8 GiB `--ram-keep-gib` leaves free); less at the template's `256K`, where the KV is 2.6 GiB instead of 10.3. With less, it reads experts from the model file instead. On this 64 GB PC, 16 GiB already in use by other apps was enough to cause that. In our runs, Exact Mode was 2% slower that way (233.7 vs 238.8 tok/s) and one Fast Mode run was 42% slower (175 vs 301 tok/s; not re-tested). Close big apps first; the engine log says `not enough RAM for the expert arena` when this happens.
 
 Windows automatically keeps **1,280 MiB** of VRAM free so the display driver never pages VRAM. Setting 256K adds zero short-chat slowdown (`368` at 128K vs `366` at 256K).
 
@@ -175,7 +203,7 @@ Windows automatically keeps **1,280 MiB** of VRAM free so the display driver nev
 Every kept speedup passed our automated AI test gate with **zero measured drift** vs turning it off *(measured on this PC — not a personal guarantee across all systems)*:
 
 - ✅ **Logit & kernel parity:** **`0.000 KL`** & `0` max logit diff up to `500K` · **`44 / 44`** greedy replies identical at `256K` & `512K` · **`0 / 2.33M`** QSA queries differed at `250K` · **`43 / 43`** clean-rebuild match
-- ✅ **Restart & drafter parity:** **`160 / 160`** short replies and **`250K` / `500K` / `1M`** (`987K`) exact after restart · **`20 / 20`** DFlash2 on = off with `STRATA_RDNA_OFF=1024` (0% speed cost)
+- ✅ **Restart & drafter parity:** **`160 / 160`** short replies and **`250K` / `500K` / `1M`** (`987K`) exact after restart, with DFlash2 (2026-12-14) and again with MTP (2026-12-19) · **`20 / 20`** DFlash2 on = off with `STRATA_RDNA_OFF=1024` (0% speed cost) · MTP on vs no drafter: `143 / 160` (MTP is repeatable, but not equal to no drafter)
 - ✅ **Long-context checks:** **Needles PASS** at `24K`, `85K`, `250K`, and `500K` (`7429`) · **`8 / 8`** fact checks
 - ✅ **Prompt-reading switches (2026-12-17):** `STRATA_KV_STAGE_FIT=1` on vs off: **byte-identical** replies and first-token logits for 8 prompts from `300` tokens to `500K` (`1M` max context) · `STRATA_KV_HOST_DMA=1` on vs off: **byte-identical** at `256K`, `512K` and `1M` max context · both on vs both off on this build (2026-12-19): **byte-identical** for 14 prompts from `300` tokens to `~1M`, and with the prompt cache on (three-turn chat + shared `24K` prefix)
 
@@ -199,7 +227,7 @@ See [`KERNELS_AND_CHANGES.md`](KERNELS_AND_CHANGES.md) for the complete list.
 
 | Area | What Changed | Effect |
 | :--- | :--- | :--- |
-| **Decode Kernels** | Fused 7900 XTX launches (`STRATA_XTX_FUSE=169225346`), device hits, `FLUSH_US=100` ([routhjim `xtx-qwen4`](https://github.com/routhjim/Strata/tree/xtx-qwen4)) | Removes Windows WDDM launch & 2 ms poll stalls |
+| **Decode Kernels** | Fused 7900 XTX launches (`STRATA_XTX_FUSE=169225858` with MTP, `169225346` with DFlash2), device hits, `FLUSH_US=100` ([routhjim `xtx-qwen4`](https://github.com/routhjim/Strata/tree/xtx-qwen4)) | Removes Windows WDDM launch & 2 ms poll stalls |
 | **BF16 Layer Link** | In-flight BF16 hyper-connection read (`rdna_gr.cu`, default with `STRATA_HC_Q8=0`) | Faster exact BF16 read with zero 8-bit drift |
 | **Long-Context QSA** | Exact two-pass block scorer + split/sample top-k on HIP RDNA3 | 250K prefill `40.2 → 38.1 s` (**-5.3%**), plain decode `+6.0%` |
 | **Repeatability Fix** | `STRATA_RDNA_OFF=1024` in `rdna_mmvq.cu` + 7 exact-mode defaults | 100% identical replies across restarts up to `1M` |
@@ -212,7 +240,7 @@ Full kernel details, kept/dropped switches, and rollback steps: **[`KERNELS_AND_
 
 ## 🚀 Quick Start
 
-**Human guide:** [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md) *(includes optional MTP 5 & Fast Mode)* · **AI Agent guide:** [`WINDOWS_AGENT_SETUP.md`](WINDOWS_AGENT_SETUP.md)
+**Human guide:** [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md) *(includes optional DFlash2 & Fast Mode)* · **AI Agent guide:** [`WINDOWS_AGENT_SETUP.md`](WINDOWS_AGENT_SETUP.md)
 
 ```powershell
 git clone -b windows-7900xtx https://github.com/DovaSinS/Carnelian.git C:\AI\Carnelian
