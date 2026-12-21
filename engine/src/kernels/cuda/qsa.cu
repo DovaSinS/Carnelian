@@ -135,10 +135,12 @@ __global__ void kv_append_kernel(uint16_t* __restrict__ k_pool, uint16_t* __rest
         k_pool[row * head_dim + d] = f16_from_f32(kcur[i]);
         v_pool[row * head_dim + d] = f16_from_f32(vcur[i]);
     }
-    if (host.k_pool != nullptr) {
-        const long long row = ((pos / page_size) * kv_heads + h) * page_size + (pos % page_size);
-        host.k_pool[row * head_dim + d] = f16_from_f32(kcur[i]);
-        host.v_pool[row * head_dim + d] = f16_from_f32(vcur[i]);
+    long long hb = pos / page_size;
+    const KvHostPools hp = kv_host_block(host, hb);   // (STRATA_KV_HOST_ELASTIC: the block's slab)
+    if (hp.k_pool != nullptr) {
+        const long long row = (hb * kv_heads + h) * page_size + (pos % page_size);
+        hp.k_pool[row * head_dim + d] = f16_from_f32(kcur[i]);
+        hp.v_pool[row * head_dim + d] = f16_from_f32(vcur[i]);
     }
 }
 
@@ -161,10 +163,12 @@ __global__ void kv_append_steps_kernel(uint16_t* __restrict__ k_pool, uint16_t* 
         k_pool[row * head_dim + d] = kh;
         v_pool[row * head_dim + d] = vh;
     }
-    if (host.k_pool != nullptr) {
-        const long long row = ((pos / page_size) * kv_heads + h) * page_size + (pos % page_size);
-        host.k_pool[row * head_dim + d] = kh;
-        host.v_pool[row * head_dim + d] = vh;
+    long long hb = pos / page_size;
+    const KvHostPools hp = kv_host_block(host, hb);   // (STRATA_KV_HOST_ELASTIC: the block's slab)
+    if (hp.k_pool != nullptr) {
+        const long long row = (hb * kv_heads + h) * page_size + (pos % page_size);
+        hp.k_pool[row * head_dim + d] = kh;
+        hp.v_pool[row * head_dim + d] = vh;
     }
 }
 

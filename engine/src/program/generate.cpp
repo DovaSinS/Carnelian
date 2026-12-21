@@ -5472,6 +5472,15 @@ int main(int argc, char** argv) {
         return 2;
     }
     strata::core::qsa_set_kv_resident(o.kv_resident);
+    // STRATA_KV_HOST_ELASTIC=1 (opt-in, off by default): the streamed K/V's pinned RAM in 64K-cell slabs, slab 0 at
+    // session init and the rest as the context grows (qsa_host_kv_ensure: each prompt and window below)
+    {
+        const char* hv = std::getenv("STRATA_KV_HOST_ELASTIC");
+        const bool asked = hv != nullptr && hv[0] == '1';
+        const bool on = asked && o.batch == 0 && o.peer_device < 0;   // the batch slots carve their own K/V
+        if (asked && !on) std::fprintf(stderr, "strata generate: STRATA_KV_HOST_ELASTIC is off (no --batch or --peer-device)\n");
+        strata::core::qsa_set_kv_host_elastic(on);
+    }
     // Prompt lookup (the suffix drafter, on by default): the MTP keeps its --spec windows and a lookup window may be
     // up to 2 tokens longer; the draft policy (strata/spec/draft_policy.hpp) takes one only where it pays. Code
     // edits +6-11%, ordinary text unchanged (bench/results/2026-09-27-spec). --suffix-draft 0 turns it off.
@@ -6884,6 +6893,15 @@ int main(int argc, char** argv) {
             constexpr bool rdna23_ram_guard = false;
             const bool halo_ple_unlocked_mmap = false;
 #endif
+            // STRATA_PLE_ADMIT_KV=1 (opt-in, off by default): the policy also counts the pinned RAM the streamed K/V takes right after
+            // it (session_init).  Without it a 1M start locked the 10.7 GiB table against 45.3 GiB available, the 10.3 GiB host K/V then
+            // came out of the same RAM, and the expert arena fell back to the file (2026-12-21, 7900 XTX, all 10 starts of rw01).
+            uint64_t ple_kv_extra = 0;
+            if (const char* v = std::getenv("STRATA_PLE_ADMIT_KV"); v != nullptr && v[0] == '1' && experts_ram > 0) {
+                ple_kv_extra = strata::core::qsa_kv_host_estimate(g, o.max_context);
+                std::fprintf(stderr, "strata generate: STRATA_PLE_ADMIT_KV: the PLE residency policy also counts %.2f GiB for the "
+                                     "streamed K/V's pinned RAM\n", (double) ple_kv_extra / (1ull << 30));
+            }
             if (rdna23_ram_guard && allowed && need > 0 && available.has_value() && *available < (72ull << 30) &&
                 need + experts_ram + (20ull << 30) > *available) {
                 if (need + experts_ram + (14ull << 30) > *available) {
@@ -6915,7 +6933,7 @@ int main(int argc, char** argv) {
                         }
                     }
                 }
-            } else if (allowed && need > 0 && strata::core::ple_resident_admit(available, need, experts_ram, 8ull << 30)) {
+            } else if (allowed && need > 0 && strata::core::ple_resident_admit(available, need, experts_ram + ple_kv_extra, 8ull << 30)) {
                 ple_table.close();
                 pio.mode = strata::kernels::PleIo::Mmap;
                 pio.lock = !halo_ple_unlocked_mmap;
@@ -9651,8 +9669,12 @@ int main(int argc, char** argv) {
         strata::core::pin_reserve_take();
         arena_src.fall_back_when_ram_short = ram_fallback_ok && !ram_fallback_failed;
         arena_src.notices_on_stdout = o.serve;   // #5327: the RAM notices also on stdout in --serve mode only
-        arena_src.ram_keep_bytes = o.ram_keep;
-        arena_src.hard_limit_headroom_bytes = ram_fallback_headroom;
+        const uint64_t elastic_kv_future = strata::core::qsa_host_kv_unallocated_bytes();
+        arena_src.ram_keep_bytes = o.ram_keep + elastic_kv_future;
+        arena_src.hard_limit_headroom_bytes = ram_fallback_headroom + elastic_kv_future;
+        if (elastic_kv_future > 0)
+            std::fprintf(stderr, "strata generate: STRATA_KV_HOST_ELASTIC: reserving %.2f GiB of RAM headroom for "
+                                 "future K/V slab growth\n", (double) elastic_kv_future / 1073741824.0);
         if (o.ram_keep > 0)
             std::fprintf(stderr, "strata generate: --ram-keep-gib %.2f: the expert arena is used only if %.2f GiB of RAM stay available after it; "
                                  "otherwise the RAM copy of the hottest experts leaves %.2f GiB free (the larger of that and the %.0f GiB safety headroom, "
@@ -9692,7 +9714,7 @@ int main(int argc, char** argv) {
                 o.resident_cpu_experts = mode.resident_cpu_experts;
                 o.resident_pin = mode.pin;
                 o.resident_soft = mode.soft;
-                o.resident_headroom = ram_fallback_headroom;
+                o.resident_headroom = ram_fallback_headroom + elastic_kv_future;
                 // the budget form (as --resident-budget-gib): the hottest experts in what is available minus the headroom, and the rest
                 // read unbuffered, not through the mapped view (whose pages grow the working set until available RAM is near zero)
                 if (const auto hm = strata::core::sample_host_memory(); hm)
@@ -20808,6 +20830,11 @@ int main(int argc, char** argv) {
                              std::chrono::duration<double, std::milli>(Clock::now() - head_t0).count());
             }
             auto kv_quiesce = adapt_quiesce;
+            if (!strata::core::qsa_host_kv_ensure(n + 256)) {   // STRATA_KV_HOST_ELASTIC: this prompt's slabs
+                std::printf("ERR the K/V's pinned RAM cannot grow to this prompt\n");
+                std::fflush(stdout);
+                return 1;
+            }
             if (kvg.on) {   // the elastic K/V: this prompt's cells (it gives back what it does not need below)
                 // a failed growth may leave the tier half-changed: the engine stops (as for any CUDA failure)
                 if (!kvg_ensure(n + 256, kv_quiesce)) {
@@ -21731,6 +21758,12 @@ int main(int argc, char** argv) {
                     return 1;
                 }
             }
+            static const bool host_kv_shrink = [] { const char* v = std::getenv("STRATA_KV_HOST_ELASTIC_SHRINK"); return v != nullptr && v[0] == '1'; }();
+            if (host_kv_shrink) {
+                kv_quiesce();
+                const int64_t keep_cells = std::max<int64_t>(n + 256, conversations.longest_tokens() + 256);
+                (void) strata::core::qsa_host_kv_shrink(keep_cells);
+            }
             int64_t reread_to = -1;   // STRATA_CKPT_REREAD only: read [0, reread_to) again instead of restoring
             if (resume == 0) {
                 strata::core::session_zero(ss, g, nullptr, main_cs);
@@ -22254,9 +22287,19 @@ int main(int argc, char** argv) {
                 // this request's prompt (its n tokens + 4096 cells), not the whole context - fewer slots lent and refilled.
                 // Before every part_slots / relayout below; a layout carved for another size is carved again.
                 static const bool stage_fit = [] { const char* v = std::getenv("STRATA_KV_STAGE_FIT"); return v != nullptr && v[0] == '1'; }();
+                // STRATA_KV_STAGE_ROUND=N (opt-in, off by default; 1 = 4096): the carved size rounded up to N cells, so prompts of
+                // nearly the same length keep one layout (unrounded, any new length relaid the staging out: relayout + its syncs)
+                static const int64_t stage_round = [] {
+                    const char* v = std::getenv("STRATA_KV_STAGE_ROUND");
+                    const long long r = v != nullptr ? std::atoll(v) : 0;
+                    return (int64_t) (r == 1 ? 4096 : r >= 256 ? r : 0);
+                }();
                 if (stage_fit)
                     strata::prefill::Prefill::set_stage_cells(pf_parts.size() == 1 && stages.empty() && !multi_gpu && !peer.valid() &&
-                                                              !o.prefill_head_alias && o.batch <= 1 ? (int64_t) n + 4096 : 0);
+                                                              !o.prefill_head_alias && o.batch <= 1
+                                                          ? (stage_round > 0 ? ((int64_t) n + 4096 + stage_round - 1) / stage_round * stage_round
+                                                                             : (int64_t) n + 4096)
+                                                          : 0);
                 // back to the whole context when lend returns: every sizing outside it (the auto chunk, the VRAM plan) stays
                 // as without the switch; the layout carved here keeps its own count (layout_stage_cells)
                 struct StageFitOff { bool on; ~StageFitOff() { if (on) strata::prefill::Prefill::set_stage_cells(0); } } stage_fit_off{stage_fit};
@@ -24798,6 +24841,10 @@ int main(int argc, char** argv) {
                     std::printf("ERR the K/V cannot grow: no VRAM is left\n");
                     return 1;
                 }
+                if (!strata::core::qsa_host_kv_ensure(p + T + 64)) {   // STRATA_KV_HOST_ELASTIC: the window's slabs
+                    std::printf("ERR the K/V's pinned RAM cannot grow\n");
+                    return 1;
+                }
                 tr("window", p, T);
                 const Clock::time_point tw0 = Clock::now();
                 // STRATA_SPEC_PROB: the MTP drafts' distributions q, judged by rejection sampling (core/spec_prob.hpp);
@@ -25376,24 +25423,41 @@ int main(int argc, char** argv) {
                 uint64_t h_dead = h_tail, h_pool_full = h_tail;
                 const int64_t kvb = qs.head_dim, scb = (qs.head_dim / 64) * 2;
                 // a state's K/V arrays and their bytes per (cell, head) row: the host copy when it has one
-                auto kv_arrays = [&](const strata::core::QsaState& st) {
+                auto kv_arrays = [&](const strata::core::QsaState& st, const strata::kernels::KvHostPools& hp) {
                     const bool h = st.kv_mode != 0;
                     std::vector<std::pair<const void*, int64_t>> a;
                     if (st.kv_q4) {
                         const int64_t q4b = (int64_t) strata::kernels::kv_q4_bytes_per_head((int) qs.head_dim);
-                        a = {{h ? st.host.k_q4 : st.k_q4, q4b}, {h ? st.host.v_q4 : st.v_q4, q4b}};
+                        a = {{h ? hp.k_q4 : st.k_q4, q4b}, {h ? hp.v_q4 : st.v_q4, q4b}};
                     } else if (st.kv_hybrid) {
                         const int64_t q4b = (int64_t) strata::kernels::kv_q4_bytes_per_head((int) qs.head_dim);
-                        a = {{h ? st.host.k_q : st.k_q, kvb}, {h ? st.host.v_q4 : st.v_q4, q4b},
-                             {h ? st.host.k_scale : st.k_scale, scb}};
+                        a = {{h ? hp.k_q : st.k_q, kvb}, {h ? hp.v_q4 : st.v_q4, q4b},
+                             {h ? hp.k_scale : st.k_scale, scb}};
                     } else if (st.kv_int8) {
-                        a = {{h ? st.host.k_q : st.k_q, kvb}, {h ? st.host.v_q : st.v_q, kvb},
-                             {h ? st.host.k_scale : st.k_scale, scb}, {h ? st.host.v_scale : st.v_scale, scb}};
+                        a = {{h ? hp.k_q : st.k_q, kvb}, {h ? hp.v_q : st.v_q, kvb},
+                             {h ? hp.k_scale : st.k_scale, scb}, {h ? hp.v_scale : st.v_scale, scb}};
                     } else {
-                        a = {{h ? st.host.k_pool : st.k_pool, qs.head_dim * 2},
-                             {h ? st.host.v_pool : st.v_pool, qs.head_dim * 2}};
+                        a = {{h ? hp.k_pool : st.k_pool, qs.head_dim * 2},
+                             {h ? hp.v_pool : st.v_pool, qs.head_dim * 2}};
                     }
                     return a;
+                };
+                // array `a` of a state's K/V over cells [c0, c1); a slabbed host copy (STRATA_KV_HOST_ELASTIC) slab by
+                // slab, the same bytes in the same order as the flat copy
+                auto hash_kv = [&](const strata::core::QsaState& st, size_t a, int64_t c0, int64_t c1, uint64_t h) {
+                    const strata::kernels::KvHostPools& hp = st.host;
+                    if (st.kv_mode == 0 || hp.slab_blocks <= 0) {
+                        const auto arr = kv_arrays(st, hp)[a];
+                        return hash_cells(arr.first, arr.second, c0, c1, h);
+                    }
+                    const int64_t sc = (int64_t) hp.slab_blocks * qs.page_size;
+                    for (int64_t c = c0; c < c1;) {
+                        const int64_t sl = c / sc, e = std::min<int64_t>(c1, (sl + 1) * sc);
+                        const auto arr = kv_arrays(st, hp.slab_cpu[sl])[a];
+                        h = hash_cells(arr.first, arr.second, c - sl * sc, e - sl * sc, h);
+                        c = e;
+                    }
+                    return h;
                 };
                 const int64_t end_cell = std::min<int64_t>(((L + qs.page_size - 1) / qs.page_size) * qs.page_size,
                                                            ss.max_cells);   // = the primary state's max_cells
@@ -25405,17 +25469,18 @@ int main(int argc, char** argv) {
                     h_pool_full = hash_dev(st.idx_pooled, (size_t) (L > 0 ? L / qs.idx_block + 1 : 0) * qs.idx_dim * 4,
                                            h_pool_full);
                     // KV streaming: the host copy is the identity layout and holds every cell
-                    for (const auto& [pool, w] : kv_arrays(st)) {
-                        h_kv = hash_cells(pool, w, 0, L, h_kv);
-                        h_stale = hash_cells(pool, w, L, end_cell, h_stale);
+                    for (size_t a = 0; a < kv_arrays(st, st.host).size(); ++a) {
+                        h_kv = hash_kv(st, a, 0, L, h_kv);
+                        h_stale = hash_kv(st, a, L, end_cell, h_stale);
                     }
                 }
                 uint64_t h_mtp = 1469598103934665603ull;
                 if (use_mtp) {
                     const strata::core::QsaState& ms = mtp.kv_state();
                     const int64_t mL = std::min<int64_t>(L, ms.max_cells);
-                    for (const auto& [pool, w] : kv_arrays(ms))
-                        if (pool != nullptr) h_mtp = hash_cells(pool, w, 0, mL, h_mtp);
+                    const auto ma = kv_arrays(ms, ms.host);   // (a mode-1 drafter is slabbed too: hash_kv)
+                    for (size_t a = 0; a < ma.size(); ++a)
+                        if (ma[a].first != nullptr) h_mtp = hash_kv(ms, a, 0, mL, h_mtp);
                 }
                 if (!hash_ok) {
                     std::printf("ERR reading state fingerprint\n");
@@ -25864,6 +25929,8 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // STRATA_KV_HOST_ELASTIC: every slab this run can reach (the prompt, the tokens and a window past them)
+    if (!strata::core::qsa_host_kv_ensure(std::min<int64_t>(o.max_context, n_prompt + o.max_new + 256))) return 1;
     // ---- plan v0.3 P5: the prompt's conditioning positions [0, n_prompt - 1) in batched chunks.  The token loop
     // then starts at the last prompt position, whose prediction is the first generated token.
     int64_t pos_start = 0;

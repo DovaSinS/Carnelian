@@ -593,7 +593,8 @@ uint64_t g_kv_host_bytes = 0;
 // staging buffers. Elsewhere cudaHostAlloc stays first. Either way the other method is the fallback when the first
 // is refused. STRATA_KV_HOST_REGISTER=1/0 forces registering first or cudaHostAlloc first. Like the cudaHostAlloc
 // copy it lives as long as the process.
-uint8_t* kv_host_alloc(uint64_t bytes) {
+uint8_t* kv_host_alloc(uint64_t bytes, bool* out_registered = nullptr) {
+    if (out_registered != nullptr) *out_registered = false;
     auto host_alloc = [](uint64_t n) -> uint8_t* {
         uint8_t* h = nullptr;
         if (strata::core::host_alloc_guarded((void**) &h, n, cudaHostAllocMapped | cudaHostAllocPortable) == cudaSuccess) return h;
@@ -624,17 +625,81 @@ uint8_t* kv_host_alloc(uint64_t bytes) {
         return (uint8_t*) m;
     };
     if (register_first) {
-        if (uint8_t* m = register_anon(bytes)) return m;
+        if (uint8_t* m = register_anon(bytes)) {
+            if (out_registered != nullptr) *out_registered = true;
+            return m;
+        }
         return host_alloc(bytes);
     }
     if (uint8_t* h = host_alloc(bytes)) return h;
-    return register_anon(bytes);
+    if (uint8_t* m = register_anon(bytes)) {
+        if (out_registered != nullptr) *out_registered = true;
+        return m;
+    }
+    return nullptr;
+#endif
+}
+
+void kv_host_free(uint8_t* h, uint64_t bytes, bool registered) {
+    if (h == nullptr) return;
+#ifdef _WIN32
+    (void) bytes;
+    (void) registered;
+    (void) cudaFreeHost(h);
+#else
+    if (registered) {
+        (void) cudaHostUnregister(h);
+        munmap(h, (size_t) bytes);
+    } else {
+        (void) cudaFreeHost(h);
+    }
 #endif
 }
 
 // ---- the elastic K/V (--kv-grow): one VMM range per state, each pool array at a chunk boundary in it
 bool g_kv_elastic = false;
 int64_t g_kv_elastic_init = 16384;
+
+// ---- STRATA_KV_HOST_ELASTIC: a streamed main layer's host copy in slabs (qsa_host_kv_ensure)
+constexpr int64_t kKvHostSlabCells = 65536;
+bool g_kv_host_elastic = false;
+// `pages` blocks of host copy carved from the device-mapped `d`, in the order and alignment of the flat copy
+strata::kernels::KvHostPools host_carve(uint8_t* d, uint64_t pages, const QsaShapes& s, bool hybrid, bool q4, bool int8) {
+    const uint64_t hrows = pages * s.n_head_kv * s.page_size;
+    const uint64_t q4_row = strata::kernels::kv_q4_bytes_per_head((int) s.head_dim);
+    const uint64_t scales = hrows * (s.head_dim / strata::kernels::KV_Q8_GROUP);
+    strata::kernels::KvHostPools h;
+    Cursor hc{d};
+    if (hybrid) {
+        h.k_q = hc.take<int8_t>(hrows * s.head_dim);
+        h.k_scale = hc.take<uint16_t>(scales);
+        h.v_q4 = hc.take<uint8_t>(hrows * q4_row);
+    } else if (q4) {
+        h.k_q4 = hc.take<uint8_t>(hrows * q4_row);
+        h.v_q4 = hc.take<uint8_t>(hrows * q4_row);
+    } else if (int8) {
+        h.k_q = hc.take<int8_t>(hrows * s.head_dim);
+        h.v_q = hc.take<int8_t>(hrows * s.head_dim);
+        h.k_scale = hc.take<uint16_t>(scales);
+        h.v_scale = hc.take<uint16_t>(scales);
+    } else {
+        h.k_pool = hc.take<uint16_t>(hrows * s.head_dim);
+        h.v_pool = hc.take<uint16_t>(hrows * s.head_dim);
+    }
+    return h;
+}
+struct HostSlabs {
+    int device = 0;
+    uint64_t bytes = 0, pages = 0;   // one slab's allocation and blocks
+    QsaShapes s{};
+    bool hybrid = false, q4 = false, int8 = false;
+    strata::kernels::KvHostPools* d_table = nullptr;   // device: every slab's pools; the state's graphs keep its address
+    std::vector<strata::kernels::KvHostPools> cpu;     // its host mirror, sized once (the state points at its data)
+    std::vector<uint8_t*> raw;                         // host base pointer per slab (for kv_host_free)
+    std::vector<uint8_t> reg;                          // 1 if cudaHostRegister+mmap, 0 if cudaHostAlloc
+    int64_t n = 1;                                     // slabs allocated (slab 0 at qsa_state_init)
+};
+std::vector<std::unique_ptr<HostSlabs>> g_host_slabs;
 struct ElasticPool {
     strata::core::VmmRange range;
     std::vector<uint64_t> off, per_slot;   // each array's offset in the range (whole chunks) and bytes per page slot
@@ -795,6 +860,100 @@ int64_t qsa_kv_resident_min() {
     return v;
 }
 uint64_t qsa_kv_host_bytes() { return g_kv_host_bytes; }
+void qsa_set_kv_host_elastic(bool enabled) { g_kv_host_elastic = enabled; }
+bool qsa_host_kv_ensure(int64_t cells) {
+    for (auto& ep : g_host_slabs) {
+        HostSlabs& e = *ep;
+        const int64_t slab_cells = (int64_t) e.pages * e.s.page_size;
+        const int64_t need = std::min<int64_t>((cells + slab_cells - 1) / slab_cells, (int64_t) e.cpu.size());
+        if (need <= e.n) continue;
+        int cur = 0;
+        (void) cudaGetDevice(&cur);
+        if (cur != e.device) (void) cudaSetDevice(e.device);
+        bool ok = true;
+        while (ok && e.n < need) {
+            bool h_reg = false;
+            uint8_t* h = kv_host_alloc(e.bytes, &h_reg);
+            uint8_t* d = nullptr;
+            ok = h != nullptr && cudaHostGetDevicePointer((void**) &d, h, 0) == cudaSuccess;
+            strata::kernels::KvHostPools pools;
+            if (ok) {   // the device table first: the host mirror names a slab only once both do
+                pools = host_carve(d, e.pages, e.s, e.hybrid, e.q4, e.int8);
+                ok = cudaMemcpy(e.d_table + e.n, &pools, sizeof(pools), cudaMemcpyHostToDevice) == cudaSuccess;
+            }
+            if (!ok) {
+                (void) cudaGetLastError();
+                if (h != nullptr) kv_host_free(h, e.bytes, h_reg);
+                std::fprintf(stderr, "strata: STRATA_KV_HOST_ELASTIC: cannot pin slab %lld (%.2f GiB, %.2f GiB pinned so "
+                                     "far) for %lld cells: RAM or the driver refused it\n", (long long) e.n,
+                             (double) e.bytes / 1073741824.0, (double) g_kv_host_bytes / 1073741824.0, (long long) cells);
+                break;
+            }
+            e.cpu[(size_t) e.n] = pools;
+            e.raw[(size_t) e.n] = h;
+            e.reg[(size_t) e.n] = (uint8_t) h_reg;
+            g_kv_host_bytes += e.bytes;
+            ++e.n;
+        }
+        if (cur != e.device) (void) cudaSetDevice(cur);
+        if (!ok) return false;
+    }
+    return true;
+}
+int64_t qsa_host_kv_shrink(int64_t cells) {
+    int64_t freed = 0;
+    uint64_t freed_bytes = 0;
+    for (auto& ep : g_host_slabs) {
+        HostSlabs& e = *ep;
+        const int64_t slab_cells = (int64_t) e.pages * e.s.page_size;
+        const int64_t keep = std::max<int64_t>(1, std::min<int64_t>((cells + slab_cells - 1) / slab_cells, (int64_t) e.cpu.size()));
+        if (e.n <= keep) continue;
+        int cur = 0;
+        (void) cudaGetDevice(&cur);
+        if (cur != e.device) (void) cudaSetDevice(e.device);
+        (void) cudaDeviceSynchronize();
+        (void) cudaMemset(e.d_table + keep, 0, (size_t) (e.n - keep) * sizeof(strata::kernels::KvHostPools));
+        (void) cudaDeviceSynchronize();
+        for (int64_t i = keep; i < e.n; ++i) {
+            e.cpu[(size_t) i] = strata::kernels::KvHostPools{};
+            kv_host_free(e.raw[(size_t) i], e.bytes, e.reg[(size_t) i] != 0);
+            e.raw[(size_t) i] = nullptr;
+            e.reg[(size_t) i] = 0;
+            g_kv_host_bytes -= e.bytes;
+            freed_bytes += e.bytes;
+            ++freed;
+        }
+        e.n = keep;
+        if (cur != e.device) (void) cudaSetDevice(cur);
+    }
+    if (freed > 0)
+        std::fprintf(stderr, "strata: STRATA_KV_HOST_ELASTIC: freed %lld slab(s) (%.2f GiB), %.2f GiB pinned\n",
+                     (long long) freed, (double) freed_bytes / 1073741824.0, (double) g_kv_host_bytes / 1073741824.0);
+    return freed;
+}
+uint64_t qsa_host_kv_unallocated_bytes() {
+    uint64_t n = 0;
+    for (const auto& ep : g_host_slabs) {
+        if ((size_t) ep->n < ep->cpu.size())
+            n += (uint64_t) (ep->cpu.size() - (size_t) ep->n) * ep->bytes;
+    }
+    return n;
+}
+// STRATA_PLE_ADMIT_KV (generate.cpp): what the streamed main layers will add to g_kv_host_bytes at session_init, for a
+// start-up RAM plan made before the session is sized.  The same plan and block size qsa_state_init uses; 0 when not streamed.
+uint64_t qsa_kv_host_estimate(const ModelGeometry& g, int64_t max_cells) {
+    const QsaShapes s = qsa_shapes(g);
+    const KvPlan p = kv_plan(s, max_cells, 0);
+    if (p.mode == 0) return 0;
+    // the whole context's copy even with STRATA_KV_HOST_ELASTIC (slab 0 only at session_init): the PLE stays locked for
+    // the server's life, so its admission keeps room for the slabs a 1M context grows into
+    const uint64_t pages = (uint64_t) p.pages;
+    const int fmt = g_kv_hybrid ? strata::kernels::kKvHybrid
+                  : g_kv_q4    ? strata::kernels::kKvQ4
+                  : g_kv_int8  ? strata::kernels::kKvInt8
+                               : strata::kernels::kKvF16;
+    return (uint64_t) g.n_qsa_layers() * (pages * strata::kernels::kv_block_bytes(s, fmt) + 4 * 256);
+}
 
 uint64_t qsa_state_bytes(const ModelGeometry& g, int64_t max_cells, bool with_rope, int64_t ring_cells) {
     const QsaShapes s = qsa_shapes(g);
@@ -934,11 +1093,15 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
     st.host_device_base = nullptr;
     st.host_allocation_bytes = 0;
     if (p.mode != 0) {
-        const uint64_t hrows = (uint64_t) pages * s.n_head_kv * s.page_size;
-        const uint64_t bytes = (uint64_t) pages * strata::kernels::kv_block_bytes(s, qsa_kv_format(st)) + 4 * 256;
+        // STRATA_KV_HOST_ELASTIC: a main layer's copy in slabs, slab 0 now (the rest: qsa_host_kv_ensure)
+        const int64_t slab_pages = kKvHostSlabCells / s.page_size;
+        const bool slabbed = g_kv_host_elastic && p.mode == 1 && slab_pages > 0 && slab_pages < pages;
+        const uint64_t carve_pages = (uint64_t) (slabbed ? slab_pages : pages);
+        const uint64_t bytes = carve_pages * strata::kernels::kv_block_bytes(s, qsa_kv_format(st)) + 4 * 256;
+        bool h_reg = false;
         uint8_t* h = nullptr;
         uint8_t* d = nullptr;
-        if ((h = kv_host_alloc(bytes)) == nullptr ||
+        if ((h = kv_host_alloc(bytes, &h_reg)) == nullptr ||
             cudaHostGetDevicePointer((void**) &d, h, 0) != cudaSuccess) {
             // both cudaHostRegister and cudaHostAlloc were refused (kv_host_alloc): usually not enough free RAM
             if (p.mode == 1) std::fprintf(stderr, "strata: KV streaming: cannot pin %.2f GiB of RAM for a layer's KV copy "
@@ -951,22 +1114,36 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         st.host_cpu_base = h;
         st.host_device_base = d;
         st.host_allocation_bytes = (size_t) bytes;
-        Cursor hc{d};
-        if (st.kv_hybrid) {
-            st.host.k_q = hc.take<int8_t>(hrows * s.head_dim);
-            st.host.k_scale = hc.take<uint16_t>(hrows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
-            st.host.v_q4 = hc.take<uint8_t>(hrows * q4_row);
-        } else if (st.kv_q4) {
-            st.host.k_q4 = hc.take<uint8_t>(hrows * q4_row);
-            st.host.v_q4 = hc.take<uint8_t>(hrows * q4_row);
-        } else if (st.kv_int8) {
-            st.host.k_q = hc.take<int8_t>(hrows * s.head_dim);
-            st.host.v_q = hc.take<int8_t>(hrows * s.head_dim);
-            st.host.k_scale = hc.take<uint16_t>(hrows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
-            st.host.v_scale = hc.take<uint16_t>(hrows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
-        } else {
-            st.host.k_pool = hc.take<uint16_t>(hrows * s.head_dim);
-            st.host.v_pool = hc.take<uint16_t>(hrows * s.head_dim);
+        st.host = host_carve(d, carve_pages, s, st.kv_hybrid, st.kv_q4, st.kv_int8);
+        if (slabbed) {
+            auto e = std::make_unique<HostSlabs>();
+            (void) cudaGetDevice(&e->device);
+            e->bytes = bytes; e->pages = carve_pages; e->s = s;
+            e->hybrid = st.kv_hybrid; e->q4 = st.kv_q4; e->int8 = st.kv_int8;
+            e->cpu.assign((size_t) ((pages + slab_pages - 1) / slab_pages), strata::kernels::KvHostPools{});
+            e->cpu[0] = st.host;
+            e->raw.assign(e->cpu.size(), nullptr);
+            e->reg.assign(e->cpu.size(), 0);
+            e->raw[0] = h;
+            e->reg[0] = (uint8_t) h_reg;
+            const size_t table = e->cpu.size() * sizeof(strata::kernels::KvHostPools);
+            if (cudaMalloc((void**) &e->d_table, table) != cudaSuccess ||
+                cudaMemcpy(e->d_table, e->cpu.data(), table, cudaMemcpyHostToDevice) != cudaSuccess) {
+                (void) cudaGetLastError();
+                std::fprintf(stderr, "strata: STRATA_KV_HOST_ELASTIC: cannot place a layer's slab table in VRAM\n");
+                return 0;
+            }
+            st.host.slabs = e->d_table;
+            st.host.slab_cpu = e->cpu.data();
+            st.host.slab_blocks = (int32_t) slab_pages;
+            static bool said = false;
+            if (!said) {
+                std::fprintf(stderr, "strata: STRATA_KV_HOST_ELASTIC: the K/V host copy in %lld-cell slabs of %.1f MiB a "
+                                     "layer (%zu a layer for the context), slab 0 now, the rest as the context grows\n",
+                             (long long) kKvHostSlabCells, (double) bytes / 1048576.0, e->cpu.size());
+                said = true;
+            }
+            g_host_slabs.push_back(std::move(e));
         }
     }
     // THE ROPE TABLE IS BUILT ON THE HOST IN FLOAT64 and uploaded once, because the reference computes its

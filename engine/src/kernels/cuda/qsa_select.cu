@@ -2293,6 +2293,89 @@ __global__ void __launch_bounds__(SCORE_WARPS * 32) block_scores_rows_kernel(con
     block_scores_rows_body<NQ>(pooled, dead, q_idx, steps, nq, max_blocks, out);
 }
 
+#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)   // (RDNA Wave32 only: DPP row_xmask and permlanex16 are gfx10+)
+// STRATA_QSA_ROWS_HIP=1 (opt-in, off by default; qsa_block_scores_long): block_scores_rows_body for NQ = 1..8 on RDNA3 Wave32
+// with no LDS in the reduction.  On HIP __shfl_xor_sync is an LDS permute (ds_bpermute), and the multi kernel issues 20 of
+// them a (block, query) plus 4 shared-memory query loads; at 1M (262,144 blocks a layer, 10 layers) that is the long-context
+// decode's scorer.  Here: the NQ queries' lane slices stay in registers (one pass over the keys for all of them, up to 8),
+// xor 16 is v_permlanex16 (each lane reads the same lane of the other 16-lane row), xor 8/4/2/1 are DPP row_xmask
+// (0x168/0x164/0x162/0x161, inside a row), and the gather to lane 0 is readlane: exact copies, so every add has the same two
+// operands at the same level as block_scores_rows_body (and so block_scores_multi_body): the same score bits.
+__device__ __forceinline__ float rows_hip_x16(float v) {
+    return __int_as_float(__builtin_amdgcn_permlanex16(0, __float_as_int(v), 0x76543210, 0xfedcba98, false, false));
+}
+template <int CTRL>
+__device__ __forceinline__ float rows_hip_dpp(float v) {
+    return __int_as_float(__builtin_amdgcn_update_dpp(0, __float_as_int(v), CTRL, 0xf, 0xf, false));
+}
+__device__ __forceinline__ float rows_hip_lane(float v, int l) {
+    return __int_as_float(__builtin_amdgcn_readlane(__float_as_int(v), l));
+}
+
+template <int NQ>
+__global__ void __launch_bounds__(SCORE_WARPS * 32) block_scores_rows_hip_kernel(const float* __restrict__ pooled,
+                                                                                 const float* __restrict__ dead,
+                                                                                 const float* __restrict__ q_idx,
+                                                                                 const int32_t* __restrict__ steps,
+                                                                                 int64_t max_blocks, float* __restrict__ out) {
+    __shared__ int64_t s_nkv[NQ], s_nbid[NQ];
+    if (threadIdx.x < NQ) {
+        s_nkv[threadIdx.x] = steps[threadIdx.x * kStepCount + kStepNKv];
+        s_nbid[threadIdx.x] = steps[threadIdx.x * kStepCount + kStepNBid];
+    }
+    __syncthreads();
+    int64_t top = 0;
+#pragma unroll
+    for (int q = 0; q < NQ; ++q) top = s_nbid[q] > top ? s_nbid[q] : top;
+    if ((int64_t) blockIdx.x * SCORE_WARPS > top) return;   // the multi kernel's early exit (CTA-uniform)
+    const int lane = threadIdx.x & 31;
+    float4 qr[NQ][IDX_HEADS];
+#pragma unroll
+    for (int qi = 0; qi < NQ; ++qi)
+#pragma unroll
+        for (int h = 0; h < IDX_HEADS; ++h)
+            qr[qi][h] = *reinterpret_cast<const float4*>(q_idx + qi * IDX_HEADS * IDX_DIM + h * IDX_DIM + lane * 4);
+    const float4 kd = *reinterpret_cast<const float4*>(dead + lane * 4);
+    const bool hi16 = (lane & 16) != 0, hi8 = (lane & 8) != 0;
+    const int64_t wstride = (int64_t) gridDim.x * SCORE_WARPS;
+    // b, n_bid and NQ are the same on every lane of the wave: the cross-lane ops below always run on all 32 lanes
+    for (int64_t b = (int64_t) blockIdx.x * SCORE_WARPS + (threadIdx.x >> 5); b <= top && b < max_blocks; b += wstride) {
+        const float4 kp = *reinterpret_cast<const float4*>(pooled + b * IDX_DIM + lane * 4);
+#pragma unroll
+        for (int qi = 0; qi < NQ; ++qi) {
+            const int64_t n_bid = s_nbid[qi];
+            if (b > n_bid) continue;
+            const float4 k4 = (b == n_bid) ? kd : kp;
+            float d[IDX_HEADS];
+#pragma unroll
+            for (int h = 0; h < IDX_HEADS; ++h) {
+                const float4 q4 = qr[qi][h];
+                d[h] = k4.x * q4.x + k4.y * q4.y + k4.z * q4.z + k4.w * q4.w;
+            }
+            // block_scores_rows_body's reduce-scatter: xor 16 keeps heads {0,1} (bit 4 clear) or {2,3}; xor 8 one head
+            float r2[2];
+#pragma unroll
+            for (int i = 0; i < 2; ++i) r2[i] = (hi16 ? d[i + 2] : d[i]) + rows_hip_x16(hi16 ? d[i] : d[i + 2]);
+            float r = (hi8 ? r2[1] : r2[0]) + rows_hip_dpp<0x168>(hi8 ? r2[0] : r2[1]);
+            r += rows_hip_dpp<0x164>(r);
+            r += rows_hip_dpp<0x162>(r);
+            r += rows_hip_dpp<0x161>(r);
+            // lane 8h holds head h's full sum: lane 0 adds the relus in head order, as the warp kernel
+            const float s1 = rows_hip_lane(r, 8), s2 = rows_hip_lane(r, 16), s3 = rows_hip_lane(r, 24);
+            if (lane == 0) {
+                float score = 0.0f;
+                score += r > 0.0f ? r : 0.0f;
+                score += s1 > 0.0f ? s1 : 0.0f;
+                score += s2 > 0.0f ? s2 : 0.0f;
+                score += s3 > 0.0f ? s3 : 0.0f;
+                if (b == n_bid && s_nkv[qi] % R != 0) score += 1e9f;
+                out[qi * max_blocks + b] = score;
+            }
+        }
+    }
+}
+#endif  // __HIPCC__
+
 // Slot-grouped block scores: blockIdx.y selects one slot group g, reading that slot's pooled/dead
 // keys once across all ntok[g] contiguous draft rows with the exact QSAROWS reduce-scatter arithmetic (bitwise).
 template <int MAX_NQ>
@@ -4594,8 +4677,40 @@ void qsa_block_topk_long(const float* scores, const int32_t* steps, int64_t nq, 
     qsa_block_topk(scores, steps, nq, max_blocks, cap, s, ids, stream, active_blocks);
 }
 
+#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+// STRATA_QSA_ROWS_HIP=1 (opt-in, off by default): block_scores_rows_hip_kernel in place of block_scores_multi_kernel for the
+// long-context decode (the calls qsa_block_scores would give the multi kernel: no active count, 1..MQ queries).
+static bool qsa_rows_hip_on() {
+    static const bool on = [] { const char* v = std::getenv("STRATA_QSA_ROWS_HIP"); return v != nullptr && v[0] == '1'; }();
+    return on;
+}
+static void qsa_block_scores_rows_hip(const float* pooled, const float* dead, const float* q_idx, const int32_t* steps,
+                                      int64_t nq, int64_t max_blocks, float* scores, void* stream) {
+    const cudaStream_t st = (cudaStream_t) stream;
+    switch (nq) {
+        case 1: block_scores_rows_hip_kernel<1><<<256, SCORE_WARPS * 32, 0, st>>>(pooled, dead, q_idx, steps, max_blocks, scores); break;
+        case 2: block_scores_rows_hip_kernel<2><<<256, SCORE_WARPS * 32, 0, st>>>(pooled, dead, q_idx, steps, max_blocks, scores); break;
+        case 3: block_scores_rows_hip_kernel<3><<<256, SCORE_WARPS * 32, 0, st>>>(pooled, dead, q_idx, steps, max_blocks, scores); break;
+        case 4: block_scores_rows_hip_kernel<4><<<256, SCORE_WARPS * 32, 0, st>>>(pooled, dead, q_idx, steps, max_blocks, scores); break;
+        case 5: block_scores_rows_hip_kernel<5><<<256, SCORE_WARPS * 32, 0, st>>>(pooled, dead, q_idx, steps, max_blocks, scores); break;
+        case 6: block_scores_rows_hip_kernel<6><<<256, SCORE_WARPS * 32, 0, st>>>(pooled, dead, q_idx, steps, max_blocks, scores); break;
+        case 7: block_scores_rows_hip_kernel<7><<<256, SCORE_WARPS * 32, 0, st>>>(pooled, dead, q_idx, steps, max_blocks, scores); break;
+        default: block_scores_rows_hip_kernel<8><<<256, SCORE_WARPS * 32, 0, st>>>(pooled, dead, q_idx, steps, max_blocks, scores); break;
+    }
+    const cudaError_t e = cudaGetLastError();
+    if (e != cudaSuccess) { std::fprintf(stderr, "qsa_block_scores_long rows_hip: %s\n", cudaGetErrorString(e)); std::exit(1); }
+}
+#endif
+
 void qsa_block_scores_long(const float* pooled, const float* dead, const float* q_idx, const int32_t* steps, int64_t nq,
                            int64_t max_blocks, const QsaShapes& s, float* scores, void* stream, int64_t active_blocks) {
+#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+    if (nq > 0 && nq <= MQ && active_blocks <= 0 && s.idx_dim == IDX_DIM && s.idx_n_head == IDX_HEADS && s.idx_block == R &&
+        scores_multi_on() && qsa_rows_hip_on()) {
+        qsa_block_scores_rows_hip(pooled, dead, q_idx, steps, nq, max_blocks, scores, stream);
+        return;
+    }
+#endif
 #if !defined(__HIPCC__) && defined(STRATA_EXPERIMENTAL_SM60)
     if (nq > 0 && s.idx_dim == IDX_DIM && s.idx_n_head == IDX_HEADS && s.idx_block == R && scores_multi_on() &&
         nq <= MQ && active_blocks <= 0 &&

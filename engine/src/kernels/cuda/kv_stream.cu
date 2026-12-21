@@ -23,42 +23,83 @@ void check(const char* what) {
 constexpr int RT = 256;    // the resolve block (was 1024: one whole WGP that must be free before the block starts)
 
 // The per-block byte runs of the (up to four) pool arrays: block b of array i is bytes [b * len, (b + 1) * len).
+// STRATA_KV_HOST_ELASTIC (a slabbed host copy, slab_blocks > 0): src[a] is the slab table instead and field[a] says
+// which of a slab's pools run a is (KvHostPools order: k_pool, v_pool, k_q, v_q, k_scale, v_scale, k_q4, v_q4).
 struct Runs {
     const uint8_t* src[4];
     uint8_t* dst[4];
     int len[4];
     int n;
+    int slab_blocks;
+    int8_t field[4];
 };
 
 Runs runs_of(const QsaAttnPools& slots, const KvHostPools& host, int fmt, const QsaShapes& s) {
     const int rows = (int) (s.n_head_kv * s.page_size);
     Runs r{};
+    auto put = [&](const void* src, int field, const void* dst, int len) {   // (the slots' pointers are const: cast as before)
+        r.src[r.n] = (const uint8_t*) src; r.field[r.n] = (int8_t) field; r.dst[r.n] = (uint8_t*) dst; r.len[r.n] = len;
+        ++r.n;
+    };
     if (fmt == kKvHybrid) {   // K8V4: int8 K codes, their scales, rotated q4_0 V
         const int codes = rows * (int) s.head_dim, scales = rows * (int) (s.head_dim / KV_Q8_GROUP) * 2;
         const int v = rows * (int) kv_q4_bytes_per_head((int) s.head_dim);
-        r.src[0] = (const uint8_t*) host.k_q;     r.dst[0] = (uint8_t*) slots.k_q;     r.len[0] = codes;
-        r.src[1] = (const uint8_t*) host.k_scale; r.dst[1] = (uint8_t*) slots.k_scale; r.len[1] = scales;
-        r.src[2] = (const uint8_t*) host.v_q4;    r.dst[2] = (uint8_t*) slots.v_q4;    r.len[2] = v;
-        r.n = 3;
+        put(host.k_q, 2, slots.k_q, codes);
+        put(host.k_scale, 4, slots.k_scale, scales);
+        put(host.v_q4, 7, slots.v_q4, v);
     } else if (fmt == kKvQ4) {
         const int bytes = rows * (int) kv_q4_bytes_per_head((int) s.head_dim);
-        r.src[0] = (const uint8_t*) host.k_q4; r.dst[0] = (uint8_t*) slots.k_q4; r.len[0] = bytes;
-        r.src[1] = (const uint8_t*) host.v_q4; r.dst[1] = (uint8_t*) slots.v_q4; r.len[1] = bytes;
-        r.n = 2;
+        put(host.k_q4, 6, slots.k_q4, bytes);
+        put(host.v_q4, 7, slots.v_q4, bytes);
     } else if (fmt == kKvInt8) {
         const int codes = rows * (int) s.head_dim, scales = rows * (int) (s.head_dim / KV_Q8_GROUP) * 2;
-        r.src[0] = (const uint8_t*) host.k_q;     r.dst[0] = (uint8_t*) slots.k_q;     r.len[0] = codes;
-        r.src[1] = (const uint8_t*) host.v_q;     r.dst[1] = (uint8_t*) slots.v_q;     r.len[1] = codes;
-        r.src[2] = (const uint8_t*) host.k_scale; r.dst[2] = (uint8_t*) slots.k_scale; r.len[2] = scales;
-        r.src[3] = (const uint8_t*) host.v_scale; r.dst[3] = (uint8_t*) slots.v_scale; r.len[3] = scales;
-        r.n = 4;
+        put(host.k_q, 2, slots.k_q, codes);
+        put(host.v_q, 3, slots.v_q, codes);
+        put(host.k_scale, 4, slots.k_scale, scales);
+        put(host.v_scale, 5, slots.v_scale, scales);
     } else {
         const int bytes = rows * (int) s.head_dim * 2;
-        r.src[0] = (const uint8_t*) host.k_pool; r.dst[0] = (uint8_t*) slots.k_pool; r.len[0] = bytes;
-        r.src[1] = (const uint8_t*) host.v_pool; r.dst[1] = (uint8_t*) slots.v_pool; r.len[1] = bytes;
-        r.n = 2;
+        put(host.k_pool, 0, slots.k_pool, bytes);
+        put(host.v_pool, 1, slots.v_pool, bytes);
+    }
+    if (host.slab_blocks > 0) {
+        r.slab_blocks = host.slab_blocks;
+        for (int a = 0; a < r.n; ++a) r.src[a] = (const uint8_t*) host.slabs;
     }
     return r;
+}
+
+__device__ __forceinline__ const uint8_t* host_field(const KvHostPools& p, int f) {
+    switch (f) {
+        case 0: return (const uint8_t*) p.k_pool;
+        case 1: return (const uint8_t*) p.v_pool;
+        case 2: return (const uint8_t*) p.k_q;
+        case 3: return (const uint8_t*) p.v_q;
+        case 4: return (const uint8_t*) p.k_scale;
+        case 5: return (const uint8_t*) p.v_scale;
+        case 6: return p.k_q4;
+        default: return p.v_q4;
+    }
+}
+
+// Block b of run a in the host copy.
+__device__ __forceinline__ const uint8_t* run_src(const Runs& r, int a, long long b) {
+    if (r.slab_blocks <= 0) return r.src[a] + b * r.len[a];
+    const long long sl = b / r.slab_blocks;
+    return host_field(reinterpret_cast<const KvHostPools*>(r.src[a])[sl], r.field[a]) + (b - sl * r.slab_blocks) * r.len[a];
+}
+
+// The host copy's blocks [b0, b1) in pieces that each sit in one allocation: f(pools, first block, its index in those
+// pools, blocks).  One piece when flat; a slab not allocated yet has null pools (the copy then fails loudly).
+template <class F>
+void host_pieces(const KvHostPools& host, int64_t b0, int64_t b1, F f) {
+    if (host.slab_blocks <= 0) { f(host, b0, b0, b1 - b0); return; }
+    for (int64_t b = b0; b < b1;) {
+        const int64_t sl = b / host.slab_blocks, local = b - sl * host.slab_blocks;
+        const int64_t n = std::min<int64_t>(b1 - b, host.slab_blocks - local);
+        f(host.slab_cpu[sl], b, local, n);
+        b += n;
+    }
 }
 
 // Block-wide exclusive prefix sum of one int per thread (RT threads); `total` is the sum over the block.
@@ -211,7 +252,7 @@ __global__ void copy_groups_kernel(KvCopyGroups cg) {
     for (int k = blockIdx.x; k < need; k += gridDim.x) {
         const long long b = miss_block[k], sl = miss_slot[k];
         for (int a = 0; a < r.n; ++a) {
-            const uint4* src = reinterpret_cast<const uint4*>(r.src[a] + b * r.len[a]);
+            const uint4* src = reinterpret_cast<const uint4*>(run_src(r, a, b));
             uint4* dst = reinterpret_cast<uint4*>(r.dst[a] + sl * r.len[a]);
             for (int i = threadIdx.x; i < r.len[a] / 16; i += blockDim.x) dst[i] = src[i];
         }
@@ -224,7 +265,7 @@ __global__ void copy_kernel(KvStreamMap m, Runs r) {
     for (int k = blockIdx.x; k < need; k += gridDim.x) {
         const long long b = m.miss_block[k], sl = m.miss_slot[k];
         for (int a = 0; a < r.n; ++a) {
-            const uint4* src = reinterpret_cast<const uint4*>(r.src[a] + b * r.len[a]);
+            const uint4* src = reinterpret_cast<const uint4*>(run_src(r, a, b));
             uint4* dst = reinterpret_cast<uint4*>(r.dst[a] + sl * r.len[a]);
             for (int i = threadIdx.x; i < r.len[a] / 16; i += blockDim.x) dst[i] = src[i];
         }
@@ -351,21 +392,25 @@ void kv_ring_restore(const QsaAttnPools& slots, const KvHostPools& host, int fmt
 void kv_stage_from_host(const QsaAttnPools& stage, const KvHostPools& host, int fmt, int64_t n_blocks,
                         const QsaShapes& s, void* stream) {
     if (n_blocks <= 0) return;
-    const Runs r = runs_of(stage, host, fmt, s);
-    for (int a = 0; a < r.n; ++a)
-        if (cudaMemcpyAsync(r.dst[a], r.src[a], (size_t) (n_blocks * r.len[a]), cudaMemcpyDefault,
-                            (cudaStream_t) stream) != cudaSuccess)
-            check("stage");
+    host_pieces(host, 0, n_blocks, [&](const KvHostPools& h, int64_t b, int64_t local, int64_t n) {
+        const Runs r = runs_of(stage, h, fmt, s);
+        for (int a = 0; a < r.n; ++a)
+            if (cudaMemcpyAsync(r.dst[a] + b * r.len[a], r.src[a] + local * r.len[a], (size_t) (n * r.len[a]),
+                                cudaMemcpyDefault, (cudaStream_t) stream) != cudaSuccess)
+                check("stage");
+    });
 }
 
 void kv_unstage_to_host(const QsaAttnPools& stage, const KvHostPools& host, int fmt, int64_t b0, int64_t b1,
                         const QsaShapes& s, void* stream) {
     if (b1 <= b0) return;
-    const Runs r = runs_of(stage, host, fmt, s);   // src: the host copy, dst: the staging pool (identity layout both)
-    for (int a = 0; a < r.n; ++a)
-        if (cudaMemcpyAsync((void*) (r.src[a] + b0 * r.len[a]), r.dst[a] + b0 * r.len[a], (size_t) ((b1 - b0) * r.len[a]),
-                            cudaMemcpyDefault, (cudaStream_t) stream) != cudaSuccess)
-            check("unstage");
+    host_pieces(host, b0, b1, [&](const KvHostPools& h, int64_t b, int64_t local, int64_t n) {
+        const Runs r = runs_of(stage, h, fmt, s);   // src: the host copy, dst: the staging pool (identity layout both)
+        for (int a = 0; a < r.n; ++a)
+            if (cudaMemcpyAsync((void*) (r.src[a] + local * r.len[a]), r.dst[a] + b * r.len[a], (size_t) (n * r.len[a]),
+                                cudaMemcpyDefault, (cudaStream_t) stream) != cudaSuccess)
+                check("unstage");
+    });
 }
 
 KvStreamCounters kv_stream_counters(const KvStreamMap& m) {

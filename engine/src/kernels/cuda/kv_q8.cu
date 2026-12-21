@@ -71,10 +71,12 @@ __global__ void kv_append_q8_kernel(int8_t* __restrict__ k_q, int8_t* __restrict
         (is_v ? v_q : k_q)[row * head_dim + g * KV_Q8_GROUP + t] = (int8_t) q;
         if (t == 0) (is_v ? v_scale : k_scale)[row * groups + g] = sbits;
     }
-    if (host.k_q != nullptr) {
-        const long long row = ((pos / page_size) * kv_heads + h) * page_size + (pos % page_size);
-        (is_v ? host.v_q : host.k_q)[row * head_dim + g * KV_Q8_GROUP + t] = (int8_t) q;
-        if (t == 0) (is_v ? host.v_scale : host.k_scale)[row * groups + g] = sbits;
+    long long hb = pos / page_size;
+    const KvHostPools hp = kv_host_block(host, hb);   // (STRATA_KV_HOST_ELASTIC: the block's slab)
+    if (hp.k_q != nullptr) {
+        const long long row = (hb * kv_heads + h) * page_size + (pos % page_size);
+        (is_v ? hp.v_q : hp.k_q)[row * head_dim + g * KV_Q8_GROUP + t] = (int8_t) q;
+        if (t == 0) (is_v ? hp.v_scale : hp.k_scale)[row * groups + g] = sbits;
     }
 }
 #else
@@ -111,10 +113,12 @@ __device__ __forceinline__ void kv_append_q8_body(int8_t* __restrict__ k_q, int8
         (is_v ? v_q : k_q)[row * head_dim + g * KV_Q8_GROUP + t] = (int8_t) q;
         if (t == 0) (is_v ? v_scale : k_scale)[row * groups + g] = sbits;
     }
-    if (host.k_q != nullptr) {
-        const long long row = ((pos / page_size) * kv_heads + h) * page_size + (pos % page_size);
-        (is_v ? host.v_q : host.k_q)[row * head_dim + g * KV_Q8_GROUP + t] = (int8_t) q;
-        if (t == 0) (is_v ? host.v_scale : host.k_scale)[row * groups + g] = sbits;
+    long long hb = pos / page_size;
+    const KvHostPools hp = kv_host_block(host, hb);   // (STRATA_KV_HOST_ELASTIC: the block's slab)
+    if (hp.k_q != nullptr) {
+        const long long row = (hb * kv_heads + h) * page_size + (pos % page_size);
+        (is_v ? hp.v_q : hp.k_q)[row * head_dim + g * KV_Q8_GROUP + t] = (int8_t) q;
+        if (t == 0) (is_v ? hp.v_scale : hp.k_scale)[row * groups + g] = sbits;
     }
 }
 

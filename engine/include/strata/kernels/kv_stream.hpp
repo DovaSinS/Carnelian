@@ -38,6 +38,14 @@ struct KvHostPools {
     uint16_t* v_scale = nullptr;
     uint8_t* k_q4 = nullptr;      ///< q4_0 mode (kv_q4.hpp): block_q4_0 codes, 144 B per cell and head
     uint8_t* v_q4 = nullptr;
+    /// STRATA_KV_HOST_ELASTIC=1 (layer.cpp, opt-in): the copy in slabs of `slab_blocks` blocks, each its own pinned
+    /// allocation carved like the flat copy.  `slabs`: the device table of every slab's pools (a fixed address, so
+    /// captured graphs keep it while slabs are added); `slab_cpu`: its host mirror; the pointers above are slab 0's.
+    /// `half`: 1/2 for kv_hybrid_k_half/v_half, which a slab's pools get too.  slab_blocks 0: the one flat copy.
+    const KvHostPools* slabs = nullptr;
+    const KvHostPools* slab_cpu = nullptr;
+    int32_t slab_blocks = 0;
+    int32_t half = 0;
     bool present() const { return k_pool != nullptr || k_q != nullptr || k_q4 != nullptr; }
 };
 
@@ -54,13 +62,34 @@ enum KvFormat : int { kKvF16 = 0, kKvInt8 = 1, kKvQ4 = 2, kKvHybrid = 3 };
 inline KvHostPools kv_hybrid_k_half(const KvHostPools& h) {
     KvHostPools r;
     r.k_q = h.k_q; r.v_q = h.k_q; r.k_scale = h.k_scale; r.v_scale = h.k_scale;
+    r.slabs = h.slabs; r.slab_cpu = h.slab_cpu; r.slab_blocks = h.slab_blocks; r.half = 1;
     return r;
 }
 inline KvHostPools kv_hybrid_v_half(const KvHostPools& h) {
     KvHostPools r;
     r.k_q4 = h.v_q4; r.v_q4 = h.v_q4;
+    r.slabs = h.slabs; r.slab_cpu = h.slab_cpu; r.slab_blocks = h.slab_blocks; r.half = 2;
     return r;
 }
+
+#if defined(__CUDACC__) || defined(__HIPCC__)
+/// The pools that hold block `b` of a host copy, `b` made local to them: `h` itself when flat; slab b / slab_blocks
+/// (as `h`'s half sees it) when slabbed.  A slab not allocated yet has null pointers: the writers skip it.
+__device__ __forceinline__ KvHostPools kv_host_block(const KvHostPools& h, long long& b) {
+    if (h.slab_blocks <= 0) return h;
+    const long long s = b / h.slab_blocks;
+    b -= s * h.slab_blocks;
+    const KvHostPools& e = h.slabs[s];
+    KvHostPools r;
+    if (h.half == 1) { r.k_q = e.k_q; r.v_q = e.k_q; r.k_scale = e.k_scale; r.v_scale = e.k_scale; }
+    else if (h.half == 2) { r.k_q4 = e.v_q4; r.v_q4 = e.v_q4; }
+    else {
+        r.k_pool = e.k_pool; r.v_pool = e.v_pool; r.k_q = e.k_q; r.v_q = e.v_q;
+        r.k_scale = e.k_scale; r.v_scale = e.v_scale; r.k_q4 = e.k_q4; r.v_q4 = e.v_q4;
+    }
+    return r;
+}
+#endif
 
 /// The residency map of a streamed layer, all device memory at fixed addresses (the graphs bake them in).
 struct KvStreamMap {

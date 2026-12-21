@@ -655,7 +655,6 @@ __global__ void __launch_bounds__(256) qsa_tree_compact_kv_layers_kernel(
         uint16_t* kp = layers.k_pool[qi];
         uint16_t* vp = layers.v_pool[qi];
         uint16_t* hkp = layers.host[qi].k_pool;
-        uint16_t* hvp = layers.host[qi].v_pool;
         for (int k = 1; k < n_keep; ++k) {
             const int src_node = d_tc[2 + k];
             if (src_node != k) {
@@ -672,11 +671,13 @@ __global__ void __launch_bounds__(256) qsa_tree_compact_kv_layers_kernel(
                     }
                 }
                 if (hkp != nullptr) {
-                    const long long hrs = ((long long) sb * kv_heads + h) * page_size + so;
-                    const long long hrd = ((long long) db * kv_heads + h) * page_size + doff;
-                    for (int i = d; i < head_dim; i += 256) {
-                        hkp[hrd * head_dim + i] = hkp[hrs * head_dim + i];
-                        hvp[hrd * head_dim + i] = hvp[hrs * head_dim + i];
+                    long long hsb = sb, hdb = db;   // (STRATA_KV_HOST_ELASTIC: each block's slab)
+                    const KvHostPools hs = kv_host_block(layers.host[qi], hsb), ht = kv_host_block(layers.host[qi], hdb);
+                    const long long hrs = (hsb * kv_heads + h) * page_size + so;
+                    const long long hrd = (hdb * kv_heads + h) * page_size + doff;
+                    for (int i = d; i < head_dim && hs.k_pool != nullptr && ht.k_pool != nullptr; i += 256) {
+                        ht.k_pool[hrd * head_dim + i] = hs.k_pool[hrs * head_dim + i];
+                        ht.v_pool[hrd * head_dim + i] = hs.v_pool[hrs * head_dim + i];
                     }
                 }
             }
@@ -689,9 +690,6 @@ __global__ void __launch_bounds__(256) qsa_tree_compact_kv_layers_kernel(
         uint16_t* ks = layers.k_scale[qi];
         uint16_t* vs = layers.v_scale[qi];
         int8_t* hkq = layers.host[qi].k_q;
-        int8_t* hvq = layers.host[qi].v_q;
-        uint16_t* hks = layers.host[qi].k_scale;
-        uint16_t* hvs = layers.host[qi].v_scale;
         for (int k = 1; k < n_keep; ++k) {
             const int src_node = d_tc[2 + k];
             if (src_node != k) {
@@ -712,15 +710,18 @@ __global__ void __launch_bounds__(256) qsa_tree_compact_kv_layers_kernel(
                     }
                 }
                 if (hkq != nullptr) {
-                    const long long hrs = ((long long) sb * kv_heads + h) * page_size + so;
-                    const long long hrd = ((long long) db * kv_heads + h) * page_size + doff;
-                    for (int i = d; i < head_dim; i += 256) {
-                        hkq[hrd * head_dim + i] = hkq[hrs * head_dim + i];
-                        hvq[hrd * head_dim + i] = hvq[hrs * head_dim + i];
+                    long long hsb = sb, hdb = db;   // (STRATA_KV_HOST_ELASTIC: each block's slab)
+                    const KvHostPools hs = kv_host_block(layers.host[qi], hsb), ht = kv_host_block(layers.host[qi], hdb);
+                    const long long hrs = (hsb * kv_heads + h) * page_size + so;
+                    const long long hrd = (hdb * kv_heads + h) * page_size + doff;
+                    const bool both = hs.k_q != nullptr && ht.k_q != nullptr;   // (a slab not allocated: skipped)
+                    for (int i = d; i < head_dim && both; i += 256) {
+                        ht.k_q[hrd * head_dim + i] = hs.k_q[hrs * head_dim + i];
+                        ht.v_q[hrd * head_dim + i] = hs.v_q[hrs * head_dim + i];
                     }
-                    if (d < groups) {
-                        hks[hrd * groups + d] = hks[hrs * groups + d];
-                        hvs[hrd * groups + d] = hvs[hrs * groups + d];
+                    if (d < groups && both) {
+                        ht.k_scale[hrd * groups + d] = hs.k_scale[hrs * groups + d];
+                        ht.v_scale[hrd * groups + d] = hs.v_scale[hrs * groups + d];
                     }
                 }
             }
@@ -731,7 +732,6 @@ __global__ void __launch_bounds__(256) qsa_tree_compact_kv_layers_kernel(
         uint8_t* kq4 = layers.k_q4[qi];
         uint8_t* vq4 = layers.v_q4[qi];
         uint8_t* hkq4 = layers.host[qi].k_q4;
-        uint8_t* hvq4 = layers.host[qi].v_q4;
         for (int k = 1; k < n_keep; ++k) {
             const int src_node = d_tc[2 + k];
             if (src_node != k) {
@@ -748,11 +748,13 @@ __global__ void __launch_bounds__(256) qsa_tree_compact_kv_layers_kernel(
                     }
                 }
                 if (hkq4 != nullptr) {
-                    const long long hrs = ((long long) sb * kv_heads + h) * page_size + so;
-                    const long long hrd = ((long long) db * kv_heads + h) * page_size + doff;
-                    for (int i = d; i < q4_bytes; i += 256) {
-                        hkq4[hrd * q4_bytes + i] = hkq4[hrs * q4_bytes + i];
-                        hvq4[hrd * q4_bytes + i] = hvq4[hrs * q4_bytes + i];
+                    long long hsb = sb, hdb = db;   // (STRATA_KV_HOST_ELASTIC: each block's slab)
+                    const KvHostPools hs = kv_host_block(layers.host[qi], hsb), ht = kv_host_block(layers.host[qi], hdb);
+                    const long long hrs = (hsb * kv_heads + h) * page_size + so;
+                    const long long hrd = (hdb * kv_heads + h) * page_size + doff;
+                    for (int i = d; i < q4_bytes && hs.k_q4 != nullptr && ht.k_q4 != nullptr; i += 256) {
+                        ht.k_q4[hrd * q4_bytes + i] = hs.k_q4[hrs * q4_bytes + i];
+                        ht.v_q4[hrd * q4_bytes + i] = hs.v_q4[hrs * q4_bytes + i];
                     }
                 }
             }
@@ -765,7 +767,6 @@ __global__ void __launch_bounds__(256) qsa_tree_compact_kv_layers_kernel(
         uint16_t* ks = layers.k_scale[qi];
         uint8_t* vq4 = layers.v_q4[qi];
         int8_t* hkq = layers.host[qi].k_q;
-        uint16_t* hks = layers.host[qi].k_scale;
         uint8_t* hvq4 = layers.host[qi].v_q4;
         for (int k = 1; k < n_keep; ++k) {
             const int src_node = d_tc[2 + k];
@@ -781,14 +782,16 @@ __global__ void __launch_bounds__(256) qsa_tree_compact_kv_layers_kernel(
                     if (d < groups) ks[rd * groups + d] = ks[rs * groups + d];
                     for (int i = d; i < q4_bytes; i += 256) vq4[rd * q4_bytes + i] = vq4[rs * q4_bytes + i];
                 }
-                const long long hrs = ((long long) sb * kv_heads + h) * page_size + so;
-                const long long hrd = ((long long) db * kv_heads + h) * page_size + doff;
-                if (hkq != nullptr) {
-                    for (int i = d; i < head_dim; i += 256) hkq[hrd * head_dim + i] = hkq[hrs * head_dim + i];
-                    if (d < groups) hks[hrd * groups + d] = hks[hrs * groups + d];
+                long long hsb = sb, hdb = db;   // (STRATA_KV_HOST_ELASTIC: each block's slab)
+                const KvHostPools hs = kv_host_block(layers.host[qi], hsb), ht = kv_host_block(layers.host[qi], hdb);
+                const long long hrs = (hsb * kv_heads + h) * page_size + so;
+                const long long hrd = (hdb * kv_heads + h) * page_size + doff;
+                if (hkq != nullptr && hs.k_q != nullptr && ht.k_q != nullptr) {
+                    for (int i = d; i < head_dim; i += 256) ht.k_q[hrd * head_dim + i] = hs.k_q[hrs * head_dim + i];
+                    if (d < groups) ht.k_scale[hrd * groups + d] = hs.k_scale[hrs * groups + d];
                 }
-                if (hvq4 != nullptr) {
-                    for (int i = d; i < q4_bytes; i += 256) hvq4[hrd * q4_bytes + i] = hvq4[hrs * q4_bytes + i];
+                if (hvq4 != nullptr && hs.v_q4 != nullptr && ht.v_q4 != nullptr) {
+                    for (int i = d; i < q4_bytes; i += 256) ht.v_q4[hrd * q4_bytes + i] = hs.v_q4[hrs * q4_bytes + i];
                 }
             }
             __syncthreads();

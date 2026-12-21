@@ -6,6 +6,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <dxgi1_4.h>
+#include <cstdlib>
 #include <cstring>
 #else
 #include <algorithm>
@@ -107,6 +108,23 @@ void unlock_resident(void* p, uint64_t bytes) {
     const uint64_t chunk = 1ull << 30;
     for (uint64_t off = 0; off < bytes; off += chunk)
         VirtualUnlock((uint8_t*) p + off, (SIZE_T) (bytes - off < chunk ? bytes - off : chunk));
+    // STRATA_UNLOCK_TRIM=1 (opt-in, off by default): the unlock alone leaves the pages in this process's working set, so
+    // Windows does not count them as available (measured 2026-12-21, 7900 XTX, 1M: "gave back 10.73 GiB of locked RAM",
+    // available 22.02 GiB before and after, the expert arena then fell back to the file).  A second VirtualUnlock on the
+    // now-unlocked range moves the pages to the standby list (it reports ERROR_NOT_LOCKED for that success; the same call
+    // FileExpertSource uses).  The working-set minimum lock_resident raised by `bytes` is lowered FIRST, so the trim is not
+    // held above the old minimum.  No data changes: mapped file pages fault back from standby, and memory the GPU registered
+    // stays locked by the driver.
+    static const bool trim = [] { const char* v = std::getenv("STRATA_UNLOCK_TRIM"); return v != nullptr && v[0] == '1'; }();
+    if (!trim) return;
+    HANDLE self = GetCurrentProcess();
+    SIZE_T min_ws = 0, max_ws = 0;
+    DWORD flags = 0;
+    if (GetProcessWorkingSetSizeEx(self, &min_ws, &max_ws, &flags) && min_ws > (SIZE_T) bytes + ((SIZE_T) 64 << 20))
+        (void) SetProcessWorkingSetSizeEx(self, min_ws - (SIZE_T) bytes, max_ws,
+                                          QUOTA_LIMITS_HARDWS_MIN_DISABLE | QUOTA_LIMITS_HARDWS_MAX_DISABLE);
+    for (uint64_t off = 0; off < bytes; off += chunk)
+        (void) VirtualUnlock((uint8_t*) p + off, (SIZE_T) (bytes - off < chunk ? bytes - off : chunk));
 }
 
 bool gpu_shared_memory_budget(const void* luid, uint64_t& budget, uint64_t& usage, std::string& why) {

@@ -296,6 +296,18 @@ void qsa_set_kv_resident(int64_t cells);
 /// captured graphs stay valid.  Set before sizing and initializing the session and the drafter.
 void qsa_set_kv_elastic(bool enabled, int64_t init_cells);
 bool qsa_kv_elastic();
+/// STRATA_KV_HOST_ELASTIC=1 (opt-in; generate.cpp sets it before sizing the session): a streamed main layer's pinned
+/// host copy in slabs of 65,536 cells, slab 0 at session_init and the others as the context grows
+/// (`qsa_host_kv_ensure`).  Each slab is its own pinned allocation and every layer's device table of them stays at
+/// one address, so captured graphs stay valid.  The MTP drafter's ring keeps its flat copy.
+void qsa_set_kv_host_elastic(bool enabled);
+/// Room in every slabbed host copy for the cells [0, cells), allocating the slabs it lacks; true at once when they
+/// are there (or nothing is slabbed).  False when RAM or the driver refused a slab (printed).
+bool qsa_host_kv_ensure(int64_t cells);
+/// Frees elastic host K/V slabs above `cells` (always keeps at least slab 0) on a quiet device; returns slabs freed.
+int64_t qsa_host_kv_shrink(int64_t cells);
+/// Total bytes of unallocated elastic host K/V slabs across all layers (0 when STRATA_KV_HOST_ELASTIC is off).
+uint64_t qsa_host_kv_unallocated_bytes();
 /// Cells every elastic state can hold now (INT64_MAX when none is elastic).
 int64_t qsa_kv_elastic_cells();
 /// Chunks still to map for every elastic state to hold `cells` cells.
@@ -314,6 +326,8 @@ int64_t qsa_kv_resident();
 int64_t qsa_kv_resident_min();
 /// Pinned host bytes the streamed states hold (their host copies).
 uint64_t qsa_kv_host_bytes();
+/// Pinned host bytes the streamed main layers WILL hold for `max_cells` (STRATA_PLE_ADMIT_KV's start-up plan).
+uint64_t qsa_kv_host_estimate(const ModelGeometry& g, int64_t max_cells);
 /// Plan v0.3 P7: store K/V as INT8 with FP16 scales per 64 values (half the VRAM of FP16). Set before sizing and
 /// initializing the session; default off until gate G-C accepts it.
 void qsa_set_kv_int8(bool enabled);
