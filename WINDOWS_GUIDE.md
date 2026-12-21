@@ -13,9 +13,9 @@ This guide uses example paths. Change them to yours, but keep them **free of spa
 - **GPU:** AMD Radeon RX 7900 XTX (24 GB) with the normal AMD Adrenalin driver. No HIP SDK is needed, because the
   build brings its own ROCm.
 - **RAM:** 64 GB.
-  - The 256K setting keeps 2.58 GiB of KV cache in pinned RAM.
-  - The 512K setting keeps 5.16 GiB.
-  - The 1M setting keeps 10.31 GiB of KV cache in pinned RAM (and uses `STRATA_EXPERT_SLOTS_MAX=8000` in exact mode).
+  - The 256K setting uses elastic host KV: starts at `0.64 GiB`, grows up to `2.58 GiB` in pinned RAM.
+  - The 512K setting uses elastic host KV: starts at `0.64 GiB`, grows up to `5.16 GiB`.
+  - The 1M setting uses elastic host KV with `STRATA_KV_HOST_ELASTIC=1` + `STRATA_KV_HOST_ELASTIC_SHRINK=1`: it starts at `0.64 GiB` in pinned RAM, grows up to `10.31 GiB` at a full 1M prompt, and frees `9.67 GiB` of slabs (`~7.5 GB` free RAM back to Windows) on chat reset (and uses `STRATA_EXPERT_SLOTS_MAX=8000` in exact mode).
 - **Visual Studio 2022 Build Tools:** with the **Desktop development with C++** workload. Keep its **C++ CMake tools
   for Windows** part, which brings CMake and Ninja.
 - **Python 3.10 or newer** (3.12 works) and **Git**.
@@ -110,7 +110,7 @@ Settings in the template you should know:
 
 | Setting | Value | Why |
 |---|---|---|
-| `--max-context` | `262144` | 256K-token chats. Use `524288` for 512K (needs 5.16 GiB pinned RAM) or `1048576` for 1M (10.31 GiB pinned RAM). Both 512K and 1M require changing `STRATA_EXPERT_SLOTS_MAX` from `9000` to `8000` in exact mode. |
+| `--max-context` | `262144` | 256K-token chats (`0.64 → 2.58 GiB` elastic RAM). Use `524288` for 512K (`0.64 → 5.16 GiB`) or `1048576` for 1M (`0.64 → 10.31 GiB` peak, frees `9.67 GiB` of slabs / `~7.5 GB` free RAM back to Windows on reset when `STRATA_KV_HOST_ELASTIC=1` + `STRATA_KV_HOST_ELASTIC_SHRINK=1` are set). Both 512K and 1M require changing `STRATA_EXPERT_SLOTS_MAX` from `9000` to `8000` in exact mode. |
 | `--kv-resident` | `32768` | Part of the KV cache stays in VRAM. Lower values hold a few more experts but decode slower. |
 | `--kv` | `int8` | 8-bit KV cache. Keep it: 4-bit KV loses accuracy. |
 | `--vram-reserve-mib` | `512` | On Windows the server raises it to 1,280 MiB by itself. |

@@ -1,16 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Carnelian Windows RX 7900 XTX Kit, MTP drafter by default: 238.8 tok/s Exact default (301.4 Fast) short-chat at 1M cap, 128-164 tok/s filled at 250K-1M, 179.6 tok/s 128K check no drafter, 6,843 tok/s 89K prompt read, 160/160 restart exact up to 1M with 0.000 KL">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 296" width="1200" height="296" role="img" aria-label="Carnelian Windows RX 7900 XTX Kit: 238.8 tok/s Short Chat Exact (301.4 Fast Mode), 120.8 tok/s 1M Hard Prompt Exact (156 Fast, 240 Fast coding), 0.64 GiB elastic KV start (grows to 10.3 GiB at 1M, auto-frees), 160/160 exact accuracy with 0.000 KL">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#0d1117"/>
       <stop offset="55%" stop-color="#131922"/>
       <stop offset="100%" stop-color="#1a1219"/>
     </linearGradient>
-    <radialGradient id="glowR" cx="88%" cy="18%" r="48%">
-      <stop offset="0%" stop-color="#e53935" stop-opacity="0.26"/>
+    <radialGradient id="glowR" cx="88%" cy="24%" r="46%">
+      <stop offset="0%" stop-color="#e53935" stop-opacity="0.22"/>
       <stop offset="100%" stop-color="#e53935" stop-opacity="0"/>
     </radialGradient>
+    <radialGradient id="glowCyan" cx="85%" cy="28%" r="22%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
     <radialGradient id="glowL" cx="12%" cy="85%" r="45%">
-      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.14"/>
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.12"/>
       <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="accentLine" x1="0" y1="0" x2="1" y2="0">
@@ -18,73 +22,192 @@
       <stop offset="45%" stop-color="#f97316"/>
       <stop offset="100%" stop-color="#38bdf8"/>
     </linearGradient>
+    <linearGradient id="gpuBody" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#21262d"/>
+      <stop offset="55%" stop-color="#161b22"/>
+      <stop offset="100%" stop-color="#0f1318"/>
+    </linearGradient>
+    <linearGradient id="waterBlock" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.28"/>
+      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#0284c7" stop-opacity="0.30"/>
+    </linearGradient>
+    <linearGradient id="radeonStripe" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ef4444"/>
+      <stop offset="65%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
     <style>
       .f { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
       .pill-txt { font-size: 11px; font-weight: 700; letter-spacing: 0.7px; }
       .title { font-size: 36px; font-weight: 800; fill: #f0f6fc; letter-spacing: -0.5px; }
-      .sub { font-size: 16px; font-weight: 400; fill: #9fb0c3; }
-      .card-lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.7px; fill: #8b949e; }
-      .card-val { font-size: 31px; font-weight: 800; letter-spacing: -0.5px; }
-      .card-sub { font-size: 12.5px; font-weight: 500; fill: #9fb0c3; }
+      .sub { font-size: 15.5px; font-weight: 400; fill: #9fb0c3; }
+      .card-lbl { font-size: 10.8px; font-weight: 700; letter-spacing: 0.65px; fill: #8b949e; }
+      .card-val { font-size: 30px; font-weight: 800; letter-spacing: -0.5px; }
+      .card-sub { font-size: 12px; font-weight: 500; fill: #9fb0c3; }
     </style>
   </defs>
 
   <!-- Main canvas -->
-  <rect x="1" y="1" width="1198" height="318" rx="16" fill="url(#bg)" stroke="#30363d" stroke-width="2"/>
-  <rect x="1" y="1" width="1198" height="318" rx="16" fill="url(#glowR)"/>
-  <rect x="1" y="1" width="1198" height="318" rx="16" fill="url(#glowL)"/>
-  <rect x="42" y="22" width="1116" height="3" rx="1.5" fill="url(#accentLine)" opacity="0.85"/>
+  <rect x="1" y="1" width="1198" height="294" rx="16" fill="url(#bg)" stroke="#30363d" stroke-width="2"/>
+  <rect x="1" y="1" width="1198" height="294" rx="16" fill="url(#glowR)"/>
+  <rect x="1" y="1" width="1198" height="294" rx="16" fill="url(#glowCyan)"/>
+  <rect x="1" y="1" width="1198" height="294" rx="16" fill="url(#glowL)"/>
 
-  <!-- Top badges -->
-  <g class="f" transform="translate(42, 40)">
+  <!-- Background easter egg: faint PCB circuit traces -->
+  <g stroke="#38bdf8" stroke-width="1.2" fill="none" opacity="0.06">
+    <path d="M840 16 V46 H874 L890 62"/>
+    <path d="M862 16 V34 H898"/>
+    <path d="M980 16 V28 H1014 L1030 44"/>
+    <path d="M1110 16 V32 H1148 L1172 56 V112"/>
+    <path d="M1140 150 H1176 V128"/>
+    <path d="M852 142 H888 L902 128"/>
+    <circle cx="840" cy="46" r="2.5" fill="#38bdf8"/>
+    <circle cx="898" cy="34" r="2.5" fill="#38bdf8"/>
+    <circle cx="1014" cy="28" r="2.5" fill="#38bdf8"/>
+    <circle cx="1172" cy="112" r="2.5" fill="#38bdf8"/>
+    <circle cx="852" cy="142" r="2.5" fill="#38bdf8"/>
+  </g>
+
+  <rect x="42" y="20" width="1116" height="3" rx="1.5" fill="url(#accentLine)" opacity="0.85"/>
+
+  <!-- 3 clean top pills -->
+  <g class="f" transform="translate(42, 38)">
     <rect x="0" y="0" width="130" height="24" rx="12" fill="#172554" stroke="#3b82f6" stroke-width="1"/>
     <text x="65" y="16" text-anchor="middle" class="pill-txt" fill="#93c5fd">WINDOWS 10 / 11</text>
 
-    <rect x="140" y="0" width="186" height="24" rx="12" fill="#3b1219" stroke="#ef4444" stroke-width="1"/>
-    <text x="233" y="16" text-anchor="middle" class="pill-txt" fill="#fca5a5">RX 7900 XTX · GFX1100</text>
+    <rect x="142" y="0" width="174" height="24" rx="12" fill="#3b1219" stroke="#ef4444" stroke-width="1"/>
+    <text x="229" y="16" text-anchor="middle" class="pill-txt" fill="#fca5a5">RX 7900 XTX · 24 GB</text>
 
-    <rect x="336" y="0" width="206" height="24" rx="12" fill="#0d2e22" stroke="#10b981" stroke-width="1"/>
-    <text x="439" y="16" text-anchor="middle" class="pill-txt" fill="#6ee7b7">BIT-EXACT DEFAULT + FAST</text>
-
-    <rect x="552" y="0" width="154" height="24" rx="12" fill="#2b210e" stroke="#f59e0b" stroke-width="1"/>
-    <text x="629" y="16" text-anchor="middle" class="pill-txt" fill="#fcd34d">AI-BUILT &amp; AI-TESTED</text>
-
-    <rect x="716" y="0" width="102" height="24" rx="12" fill="#1f242c" stroke="#484f58" stroke-width="1"/>
-    <text x="767" y="16" text-anchor="middle" class="pill-txt" fill="#c9d1d9">MIT LICENSE</text>
+    <rect x="328" y="0" width="102" height="24" rx="12" fill="#1f242c" stroke="#484f58" stroke-width="1"/>
+    <text x="379" y="16" text-anchor="middle" class="pill-txt" fill="#c9d1d9">MIT LICENSE</text>
   </g>
 
   <!-- Title & subtitle -->
-  <text x="42" y="112" class="f title">Carnelian · Windows 7900 XTX Kit</text>
-  <text x="42" y="142" class="f sub">Bit-exact Qwen4-35B-A3B on one 24 GB card — MTP drafter by default, up to 1M context, optional Fast Mode</text>
+  <text x="42" y="104" class="f title">Carnelian · Windows 7900 XTX Kit</text>
+  <text x="42" y="134" class="f sub">Qwen4-35B-A3B (Q4 + BF16 + MTP 5) on one 24 GB GPU — up to 1M context, bit-exact by default</text>
 
-  <!-- 4 stat cards -->
-  <g class="f">
-    <!-- Card 1 -->
-    <rect x="42" y="172" width="264" height="118" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
-    <rect x="42" y="172" width="264" height="4" rx="2" fill="#38bdf8"/>
-    <text x="62" y="202" class="card-lbl">EXACT MODE (1M CAP)</text>
-    <text x="62" y="244" class="card-val" fill="#38bdf8">238.8 tok/s</text>
-    <text x="62" y="272" class="card-sub">301.4 Fast · 128–164 @ 250K–1M</text>
+  <!-- Custom vector RX 7900 XTX waterblock GPU illustration -->
+  <g transform="translate(894, 38)">
+    <rect x="14" y="14" width="242" height="72" rx="10" fill="#38bdf8" opacity="0.06"/>
 
-    <!-- Card 2 -->
-    <rect x="326" y="172" width="264" height="118" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
-    <rect x="326" y="172" width="264" height="4" rx="2" fill="#f97316"/>
-    <text x="346" y="202" class="card-lbl">128K · NO DRAFTER</text>
-    <text x="346" y="244" class="card-val" fill="#fb923c">179.6 tok/s</text>
-    <text x="346" y="272" class="card-sub">vs 132.7 next · 20/20 repeats</text>
+    <!-- Top waterblock G1/4 inlet/outlet fittings -->
+    <rect x="52" y="2" width="18" height="10" rx="2" fill="#30363d" stroke="#6e7681" stroke-width="0.9"/>
+    <rect x="55" y="0" width="12" height="3" rx="1" fill="#38bdf8" opacity="0.8"/>
+    <rect x="82" y="2" width="18" height="10" rx="2" fill="#30363d" stroke="#6e7681" stroke-width="0.9"/>
+    <rect x="85" y="0" width="12" height="3" rx="1" fill="#38bdf8" opacity="0.5"/>
 
-    <!-- Card 3 -->
-    <rect x="610" y="172" width="264" height="118" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
-    <rect x="610" y="172" width="264" height="4" rx="2" fill="#a78bfa"/>
-    <text x="630" y="202" class="card-lbl">89K PROMPT READ</text>
-    <text x="630" y="244" class="card-val" fill="#c4b5fd">6,843 tok/s</text>
-    <text x="630" y="272" class="card-sub">2× Strata · 17× llama.cpp HIP</text>
+    <!-- Dual 8-pin power connectors -->
+    <rect x="206" y="4" width="16" height="8" rx="1.5" fill="#161b22" stroke="#484f58" stroke-width="0.9"/>
+    <rect x="225" y="4" width="16" height="8" rx="1.5" fill="#161b22" stroke="#484f58" stroke-width="0.9"/>
+    <g fill="#f59e0b" opacity="0.7">
+      <rect x="209" y="6" width="2" height="2"/><rect x="213" y="6" width="2" height="2"/><rect x="217" y="6" width="2" height="2"/>
+      <rect x="228" y="6" width="2" height="2"/><rect x="232" y="6" width="2" height="2"/><rect x="236" y="6" width="2" height="2"/>
+    </g>
 
-    <!-- Card 4 -->
-    <rect x="894" y="172" width="264" height="118" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
-    <rect x="894" y="172" width="264" height="4" rx="2" fill="#10b981"/>
-    <text x="914" y="202" class="card-lbl">EXACT RESTART GATE</text>
-    <text x="914" y="244" class="card-val" fill="#34d399">160 / 160</text>
-    <text x="914" y="272" class="card-sub">250K–1M exact · 0.000 KL</text>
+    <!-- Left I/O bracket -->
+    <path d="M4 6 H12 V88 H6 V92 H2 V10 Z" fill="#30363d" stroke="#6e7681" stroke-width="0.9"/>
+    <rect x="6" y="20" width="3" height="10" rx="0.5" fill="#0d1117"/>
+    <rect x="6" y="36" width="3" height="10" rx="0.5" fill="#0d1117"/>
+    <rect x="6" y="52" width="3" height="10" rx="0.5" fill="#0d1117"/>
+    <rect x="6" y="68" width="3" height="10" rx="0.5" fill="#0d1117"/>
+
+    <!-- Main GPU dual-slot shroud -->
+    <rect x="12" y="12" width="244" height="72" rx="7" fill="url(#gpuBody)" stroke="#484f58" stroke-width="1.3"/>
+    <rect x="13" y="12" width="242" height="4" rx="2" fill="url(#radeonStripe)"/>
+    <rect x="18" y="77" width="232" height="2.5" rx="1.2" fill="url(#radeonStripe)" opacity="0.85"/>
+
+    <!-- Acrylic waterblock window -->
+    <rect x="24" y="22" width="174" height="48" rx="5" fill="#0a1622" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.1"/>
+    <rect x="25" y="23" width="172" height="46" rx="4" fill="url(#waterBlock)"/>
+
+    <!-- Internal coolant channels & micro-fin coldplate -->
+    <path d="M36 32 H182 M36 60 H182" stroke="#38bdf8" stroke-opacity="0.32" stroke-width="1"/>
+    <rect x="78" y="29" width="66" height="34" rx="3" fill="#0d1117" fill-opacity="0.65" stroke="#7dd3fc" stroke-opacity="0.45" stroke-width="0.9"/>
+    <g stroke="#38bdf8" stroke-width="1.2" opacity="0.72">
+      <line x1="86" y1="33" x2="86" y2="59"/><line x1="91" y1="33" x2="91" y2="59"/>
+      <line x1="96" y1="33" x2="96" y2="59"/><line x1="101" y1="33" x2="101" y2="59"/>
+      <line x1="106" y1="33" x2="106" y2="59"/><line x1="111" y1="33" x2="111" y2="59"/>
+      <line x1="116" y1="33" x2="116" y2="59"/><line x1="121" y1="33" x2="121" y2="59"/>
+      <line x1="126" y1="33" x2="126" y2="59"/><line x1="131" y1="33" x2="131" y2="59"/>
+      <line x1="136" y1="33" x2="136" y2="59"/>
+    </g>
+    <path d="M40 46 H66 M61 42 L66 46 L61 50" fill="none" stroke="#7dd3fc" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>
+    <path d="M154 46 H180 M175 42 L180 46 L175 50" fill="none" stroke="#7dd3fc" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>
+
+    <!-- Right backplate end & corner screws -->
+    <circle cx="206" cy="24" r="2.2" fill="#30363d" stroke="#6e7681" stroke-width="0.7"/>
+    <circle cx="246" cy="24" r="2.2" fill="#30363d" stroke="#6e7681" stroke-width="0.7"/>
+    <circle cx="206" cy="68" r="2.2" fill="#30363d" stroke="#6e7681" stroke-width="0.7"/>
+    <circle cx="246" cy="68" r="2.2" fill="#30363d" stroke="#6e7681" stroke-width="0.7"/>
+    <text x="226" y="42" text-anchor="middle" class="mono" font-size="7.8" font-weight="700" fill="#fca5a5" opacity="0.88">7900</text>
+    <text x="226" y="52" text-anchor="middle" class="mono" font-size="7.8" font-weight="700" fill="#e6edf3" opacity="0.82">XTX</text>
+    <text x="226" y="61" text-anchor="middle" class="mono" font-size="6.4" fill="#8b949e">24G</text>
+
+    <!-- Gold PCIe x16 edge connector teeth -->
+    <rect x="34" y="84" width="16" height="6" rx="1" fill="#d4a017" opacity="0.85"/>
+    <line x1="38" y1="84" x2="38" y2="90" stroke="#0d1117" stroke-width="1"/>
+    <line x1="42" y1="84" x2="42" y2="90" stroke="#0d1117" stroke-width="1"/>
+    <line x1="46" y1="84" x2="46" y2="90" stroke="#0d1117" stroke-width="1"/>
+    <rect x="56" y="84" width="144" height="6" rx="1" fill="#d4a017" opacity="0.85"/>
+    <g stroke="#0d1117" stroke-width="1.2">
+      <line x1="64" y1="84" x2="64" y2="90"/><line x1="72" y1="84" x2="72" y2="90"/>
+      <line x1="80" y1="84" x2="80" y2="90"/><line x1="88" y1="84" x2="88" y2="90"/>
+      <line x1="96" y1="84" x2="96" y2="90"/><line x1="104" y1="84" x2="104" y2="90"/>
+      <line x1="112" y1="84" x2="112" y2="90"/><line x1="120" y1="84" x2="120" y2="90"/>
+      <line x1="128" y1="84" x2="128" y2="90"/><line x1="136" y1="84" x2="136" y2="90"/>
+      <line x1="144" y1="84" x2="144" y2="90"/><line x1="152" y1="84" x2="152" y2="90"/>
+      <line x1="160" y1="84" x2="160" y2="90"/><line x1="168" y1="84" x2="168" y2="90"/>
+      <line x1="176" y1="84" x2="176" y2="90"/><line x1="184" y1="84" x2="184" y2="90"/>
+      <line x1="192" y1="84" x2="192" y2="90"/>
+    </g>
+
+    <!-- PCB silkscreen easter eggs -->
+    <text x="12" y="105" class="mono" font-size="8.6" fill="#6e7681" opacity="0.85">GFX1100 · 24G · 30°C H2O</text>
+    <text x="256" y="105" text-anchor="end" class="mono" font-size="8.6" fill="#6e7681" opacity="0.72">FUSE 0x0A162E82</text>
   </g>
+
+  <!-- 4 clean, non-conflicting stat cards (y=160..268, h=108) -->
+  <g class="f">
+    <!-- Card 1: Short Chat Exact -->
+    <rect x="42" y="160" width="264" height="108" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
+    <rect x="42" y="160" width="264" height="4" rx="2" fill="#38bdf8"/>
+    <path d="M68 178 L62 186 H67 L65 192 L73 183 H68 Z" fill="#38bdf8"/>
+    <text x="80" y="189" class="card-lbl">SHORT CHAT · EXACT</text>
+    <text x="62" y="227" class="card-val" fill="#38bdf8">238.8 tok/s</text>
+    <text x="62" y="252" class="card-sub">301.4 tok/s Fast Mode</text>
+
+    <!-- Card 2: 1M Hard Prompt Exact -->
+    <rect x="326" y="160" width="264" height="108" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
+    <rect x="326" y="160" width="264" height="4" rx="2" fill="#f97316"/>
+    <path d="M350 179 L345 185 L350 191 M356 179 L361 185 L356 191" fill="none" stroke="#fb923c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="368" y="189" class="card-lbl">1M HARD PROMPT · EXACT</text>
+    <text x="346" y="227" class="card-val" fill="#fb923c">120.8 tok/s</text>
+    <text x="346" y="252" class="card-sub" font-size="11.6">156 Fast · 240 Fast coding</text>
+
+    <!-- Card 3: Elastic KV Start -->
+    <rect x="610" y="160" width="264" height="108" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
+    <rect x="610" y="160" width="264" height="4" rx="2" fill="#a78bfa"/>
+    <g fill="none" stroke="#c4b5fd" stroke-width="1.4" stroke-linejoin="round">
+      <rect x="629" y="178" width="14" height="4" rx="1"/>
+      <rect x="629" y="184" width="14" height="4" rx="1" opacity="0.65"/>
+      <rect x="629" y="189" width="14" height="3" rx="1" opacity="0.35"/>
+    </g>
+    <text x="650" y="189" class="card-lbl">ELASTIC KV START</text>
+    <text x="630" y="227" class="card-val" fill="#c4b5fd">0.64 GiB</text>
+    <text x="630" y="252" class="card-sub" font-size="11.4">Grows to 10.3 GiB @ 1M · auto-frees</text>
+
+    <!-- Card 4: Exact Accuracy -->
+    <rect x="894" y="160" width="264" height="108" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
+    <rect x="894" y="160" width="264" height="4" rx="2" fill="#10b981"/>
+    <path d="M920 177 L927 180 V186 C927 190 924 192 920 194 C916 192 913 190 913 186 V180 Z" fill="none" stroke="#34d399" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M917 185.5 L919.5 188 L923.5 183.5" fill="none" stroke="#34d399" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="935" y="189" class="card-lbl">EXACT ACCURACY</text>
+    <text x="914" y="227" class="card-val" fill="#34d399">160 / 160</text>
+    <text x="914" y="252" class="card-sub">0.000 KL · same reply on restart</text>
+  </g>
+
+  <!-- Subtle bottom-right PCB micro easter egg -->
+  <text x="1158" y="285" text-anchor="end" class="mono" font-size="9" fill="#484f58">WDDM:100µs · WAVE32 DPP · 0 SPILLS</text>
 </svg>

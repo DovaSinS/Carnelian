@@ -1,12 +1,12 @@
 # Kernels and changes
 
-This fork builds on Carnelian `b6f15be` (branch `windows-7900xtx`). The changes hold the 8 parts
+This fork builds on Carnelian `b6f15be` (branch `windows-7900xtx`). The changes hold the 11 parts
 below.
 
 **The rule for every change:** the output must be bit-for-bit the same as without it. A change that was faster but
 not exact was dropped, even when the error was tiny.
 
-## The 8 parts of this fork
+## The 11 parts of this fork
 
 ### 1. Windows build options: KV_FP8, STRATA_HIP_EXTRA_FLAGS and STRATA_VS
 
@@ -15,7 +15,7 @@ Build options only. Nothing changes at run time.
 - **`STRATA_KV_FP8`:** now a CMake option (default ON, as before). The 7900 XTX build sets it OFF, which leaves out the
   `--kv fp8` kernels it never uses.
 - **`STRATA_HIP_EXTRA_FLAGS`:** `build_windows.bat` adds these flags to the HIP compiler. This build uses
-  `-DSTRATA_HIP_EXP_LAYOUTS -DSTRATA_HIP_MMVQ_IL`.
+  `-DSTRATA_HIP_MMVQ_IL`.
 - **`STRATA_VS`:** picks the Visual Studio folder (default: the newest one found).
 
 ### 2. RX 7900 XTX decode kernels behind STRATA_XTX_FUSE (bit-exact)
@@ -153,6 +153,46 @@ sizes, and it passes both with and without `STRATA_Q4_OPT`.
   (2026-12-19, `1M` max context): 14/14 replies and 15/15 first-token logit dumps byte-identical for prompts from 300
   tokens to ~1M, and 6/6 replies and 7/7 dumps with the prompt cache on (three-turn chat and a shared 24K prefix).
 
+### 10. 1M decode QSA scorer: STRATA_QSA_ROWS_HIP=1 (2026-12-21, bit-exact)
+
+RDNA3 Wave32 DPP port of upstream Strata's `STRATA_QSA_ROWS` single-pass scorer (`qsa_select.cu`) for
+`qsa_block_scores_long` on HIP (`!defined(STRATA_HIP_GFX906)`). Handles 1–8 queries in a single pass using
+`permlanex16` + `update_dpp` + `readlane` with zero LDS and zero register spills (old kernel spilled 48 bytes).
+
+- **When it runs:** long-context decode past 65,536 cells (`STRATA_SELECT_LONG=1`).
+- **Exactness:** Exact Mode 1M (`987K`) gave identical 64 tokens and first-token scores across all 4 A/B/A/B runs.
+  Combined exact check with Part 11 passed **32/32** short-to-89K replies and **33/33** first-token logit dumps byte-identical vs OFF.
+- **Result:**
+  - Exact Mode 1M (`987K`, repeat A/B/A/B, identical tokens & expert source): `19.00 / 19.28` -> `17.19 / 17.39 ms/window` (mean **`19.14 -> 17.29 ms`**, **`+10.7%`** faster).
+  - Fast Mode 1M (`long1m`, 1 run per arm, full RAM expert arena): `15.13 -> 13.27 ms/window` (**`+14.0%`**, `128 -> 156 tok/s`).
+  - Fast Mode `~960K` real coding replay (`mtp6b`, 8 requests, 1 run per arm, full RAM expert arena): `17.61 -> 15.43 ms/window` (**`-12.4%`** step time / **`+14.1%`** faster; `190.4 -> 239.6 tok/s`, all 8 requests faster per window; part of the tok/s jump comes from Fast Mode acceptance variance).
+  - Short chats and 500K: ~0% change (targets near-1M scoring).
+
+### 11. Elastic 1M host KV, Windows RAM fixes & upstream prefill flags (2026-12-21, bit-exact)
+
+- **`STRATA_KV_HOST_ELASTIC=1` (`kv_stream.hpp`, `layer.hpp`, `layer.cpp`, `kv_stream.cu`, `kv_q8.cu`, `kv_q4.cu`, `qsa.cu`, `prefill/kernels.cu`, `tree_verify_kernels.cu`, `conversation_snapshot.cpp`, `generate.cpp`):**
+  splits the 10.31 GiB 1M host KV into 65,536-cell slabs (`66.0 MiB/layer`, **`0.64 GiB`** across 10 QSA layers at startup)
+  with a fixed-address VRAM slab pointer table (`d_table`) so captured HIP graphs stay valid. Saves **5–10 GiB** RAM below 1M;
+  a full 1M prompt still allocates all 16 slabs (10.31 GiB peak).
+- **Elastic startup RAM headroom (`qsa_host_kv_unallocated_bytes()`, `generate.cpp`):**
+  reserves unallocated future slab growth (`9.67 GiB` at 1M; `0` when elastic is off) inside `arena_src.ram_keep_bytes`,
+  `arena_src.hard_limit_headroom_bytes`, and the fallback `o.resident_headroom`. Kept free RAM safely above the 8 GiB floor
+  (`8.23–13.6 GiB` min free at full 1M). *Caveat: the low-RAM fallback path (`o.resident_headroom`) is compiled and code-checked,
+  but was not triggered on this 64 GB PC because enough RAM was free at startup.*
+- **`STRATA_KV_HOST_ELASTIC_SHRINK=1` (`layer.hpp`, `layer.cpp`, `generate.cpp`):**
+  on chat reset (after `kv_quiesce()`), zeroes `d_table` entries above `max(n + 256, conversations.longest_tokens() + 256)`
+  and frees pinned slabs back to Windows (always keeping slab 0). Logged `150` slabs (`9.67 GiB`) freed after 1M
+  (Windows free RAM rose `8.41 -> 15.94 GiB` in `rw05` and `13.6 -> 21.1 GB` in the Fast Mode run).
+- **`STRATA_PLE_ADMIT_KV=1` (`generate.cpp`, `layer.cpp`):** counts full host KV (`10.31 GiB` at 1M) in `ple_resident_admit`.
+- **`STRATA_UNLOCK_TRIM=1` (`engine/src/platform/memory.cpp`):** lowers `SetProcessWorkingSetSizeEx` before the second
+  Windows `VirtualUnlock` trim so unlocked RAM is released back to the OS.
+- **`STRATA_KV_STAGE_ROUND=1` (`generate.cpp`):** rounds `STRATA_KV_STAGE_FIT` staging pool sizes up to 4,096-cell buckets
+  to avoid redundant `Prefill::relayout()` syncs on consecutive prompts differing by a few tokens.
+- **Upstream Strata prefill flags enabled (not new fork code):**
+  `STRATA_KV_PREFETCH=1`, `STRATA_PF_HC_REGION=1`, and `STRATA_EMB_REUSE_ACCOUNT=1` are existing upstream Strata switches
+  turned on in the template. Passed **32/32** short replies, **33/33** logit dumps, and **1M** exact checks byte-identical vs OFF.
+  Cut prompt-read VRAM borrow by **1.80 GiB** (`8.37 -> 6.57 GiB`); 1M prefill speed (+3.6% Fast / +0.6% Exact) is within run-to-run noise.
+
 ## Switches kept (the tested setup)
 
 These are set in `config-template-256k-bf16.json`:
@@ -178,6 +218,15 @@ These are set in `config-template-256k-bf16.json`:
 | `STRATA_RDNA_OFF` | `1024` (fixes DFlash2 on-vs-off rounding differences at 0% speed cost; MTP on vs no drafter still differs on some replies) |
 | `STRATA_KV_STAGE_FIT` | `1` (KV staging pool sized to the prompt: short prompts read faster; exact in tests at 1M) |
 | `STRATA_KV_HOST_DMA` | `1` (KV copies on the DMA engine: prompt reading +2.5-2.8%; exact in tests at 256K-1M) |
+| `STRATA_KV_STAGE_ROUND` | `1` (rounds `STRATA_KV_STAGE_FIT` to 4,096-cell buckets; set `"0"` to revert) |
+| `STRATA_QSA_ROWS_HIP` | `1` (Wave32 DPP 1M block scorer, +10.7% Exact / +14% Fast at 1M; set `"0"` to revert) |
+| `STRATA_KV_HOST_ELASTIC` | `1` (64K slabbed host KV, starts at 0.64 GiB; set `"0"` to revert) |
+| `STRATA_KV_HOST_ELASTIC_SHRINK` | `1` (frees slabs above current/parked length on reset; set `"0"` to revert) |
+| `STRATA_PLE_ADMIT_KV` | `1` (counts full host KV in startup PLE RAM guard; set `"0"` to revert) |
+| `STRATA_UNLOCK_TRIM` | `1` (lowers Windows working set floor before second `VirtualUnlock`; set `"0"` to revert) |
+| `STRATA_KV_PREFETCH` | `1` (existing upstream Strata flag: async KV prefetch; set `"0"` to revert) |
+| `STRATA_PF_HC_REGION` | `1` (existing upstream Strata flag: shares HC scratch with attn/MoE union, -1.55 GiB borrow; set `"0"` to revert) |
+| `STRATA_EMB_REUSE_ACCOUNT` | `1` (existing upstream Strata flag: stops double-counting aliased `bo`, -256 MiB borrow; set `"0"` to revert) |
 
 These are on by default for a discrete RDNA3 card, with no setting needed: `STRATA_SELECT_TWO_PASS`,
 `STRATA_TOPK_SAMPLE` and `STRATA_SELECT_LONG`. The engine log line `exact speed switches on by default` shows them.
@@ -196,6 +245,8 @@ These are on by default for a discrete RDNA3 card, with no setting needed: `STRA
 | Top-k on the band's short list | Under 1% | Not built. |
 | `STRATA_XTX_FUSE` bits 1 and 64, the `HC_REQ8` group | Small | Not bit-exact. |
 | One-launch HC kernel | None | Bit-exact but not faster. |
+| `STRATA_RDNA_ROWS2` (two rows/wave in `rdna_mmvq.cu`, `stew675` / `llama-cpp-rdna-boosts` idea) | ~0% | Bit-exact, no gain on matched runs; removed. |
+| `STRATA_HGL_PERSIST` / `STRATA_VERIFY_HGL_FLUSH` (persistent launch thread + post-launch stream query from Strata `#9144`, `rituos` / `ric20527`) | ~0% (`17.13 → 17.07 ms`) | Bit-exact, negligible gain on this fork (`STRATA_VERIFY_FLUSH_US=100` already covers the WDDM stall); removed. |
 
 ## How to roll back
 

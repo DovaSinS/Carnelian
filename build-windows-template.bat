@@ -19,7 +19,7 @@ if not exist "%REPO%\terminal\tools\hip\build_windows.bat" (echo Carnelian was n
 
 rem The tested settings (do not change them if you want the measured, bit-exact build):
 set "STRATA_HIP_ARCHS=gfx1100"
-set "STRATA_HIP_EXTRA_FLAGS=-DSTRATA_HIP_EXP_LAYOUTS -DSTRATA_HIP_MMVQ_IL"
+set "STRATA_HIP_EXTRA_FLAGS=-DSTRATA_HIP_MMVQ_IL"
 set "STRATA_CMAKE_EXTRA=-DSTRATA_GEOMETRY=q4_lite -DSTRATA_KV_FP8=OFF"
 set "STRATA_NO_SPLIT=1"
 set "STRATA_NO_VISION=1"
