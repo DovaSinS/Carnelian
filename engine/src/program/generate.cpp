@@ -21760,9 +21760,11 @@ int main(int argc, char** argv) {
             }
             static const bool host_kv_shrink = [] { const char* v = std::getenv("STRATA_KV_HOST_ELASTIC_SHRINK"); return v != nullptr && v[0] == '1'; }();
             if (host_kv_shrink) {
-                kv_quiesce();
                 const int64_t keep_cells = std::max<int64_t>(n + 256, conversations.longest_tokens() + 256);
-                (void) strata::core::qsa_host_kv_shrink(keep_cells);
+                if (strata::core::qsa_host_kv_shrink_wanted(keep_cells)) {   // the wait only when a slab goes
+                    kv_quiesce();
+                    (void) strata::core::qsa_host_kv_shrink(keep_cells);
+                }
             }
             int64_t reread_to = -1;   // STRATA_CKPT_REREAD only: read [0, reread_to) again instead of restoring
             if (resume == 0) {

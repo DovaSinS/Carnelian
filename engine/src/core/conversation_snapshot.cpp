@@ -495,6 +495,7 @@ bool conversation_kv_save(ConversationKv& image, const QsaState& st, const Model
             }
             if (sizes[i] > keep && !dst[i]->visit(keep, sizes[i] - keep, [&](uint8_t* p, size_t n, size_t at) {
                     return host_pieces(st, span, i, at, n, [&](uint8_t* h, size_t k, size_t o) {
+                        if (h == nullptr) { error = "conversation snapshot: missing state buffer"; return false; }
                         host_spans.push_back({p + (o - at), h, k});
                         return true;
                     });

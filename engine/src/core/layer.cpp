@@ -900,20 +900,41 @@ bool qsa_host_kv_ensure(int64_t cells) {
     }
     return true;
 }
+// the slabs a HostSlabs keeps for `cells`
+static int64_t host_slab_keep(const HostSlabs& e, int64_t cells) {
+    const int64_t slab_cells = (int64_t) e.pages * e.s.page_size;
+    return std::max<int64_t>(1, std::min<int64_t>((cells + slab_cells - 1) / slab_cells, (int64_t) e.cpu.size()));
+}
+bool qsa_host_kv_shrink_wanted(int64_t cells) {
+    for (const auto& ep : g_host_slabs)
+        if (ep->n > host_slab_keep(*ep, cells)) return true;
+    return false;
+}
 int64_t qsa_host_kv_shrink(int64_t cells) {
     int64_t freed = 0;
     uint64_t freed_bytes = 0;
+    // one wait per device before any table is cleared and one after, not two per layer (nothing to free: none)
+    std::vector<int> devs;
+    for (const auto& ep : g_host_slabs)
+        if (ep->n > host_slab_keep(*ep, cells) && std::find(devs.begin(), devs.end(), ep->device) == devs.end())
+            devs.push_back(ep->device);
+    if (devs.empty()) return 0;
+    int cur = 0;
+    (void) cudaGetDevice(&cur);
+    for (const int d : devs) { (void) cudaSetDevice(d); (void) cudaDeviceSynchronize(); }
+    for (auto& ep : g_host_slabs) {
+        const HostSlabs& e = *ep;
+        const int64_t keep = host_slab_keep(e, cells);
+        if (e.n <= keep) continue;
+        (void) cudaSetDevice(e.device);
+        (void) cudaMemsetAsync(e.d_table + keep, 0, (size_t) (e.n - keep) * sizeof(strata::kernels::KvHostPools), 0);
+    }
+    for (const int d : devs) { (void) cudaSetDevice(d); (void) cudaDeviceSynchronize(); }
+    (void) cudaSetDevice(cur);
     for (auto& ep : g_host_slabs) {
         HostSlabs& e = *ep;
-        const int64_t slab_cells = (int64_t) e.pages * e.s.page_size;
-        const int64_t keep = std::max<int64_t>(1, std::min<int64_t>((cells + slab_cells - 1) / slab_cells, (int64_t) e.cpu.size()));
+        const int64_t keep = host_slab_keep(e, cells);
         if (e.n <= keep) continue;
-        int cur = 0;
-        (void) cudaGetDevice(&cur);
-        if (cur != e.device) (void) cudaSetDevice(e.device);
-        (void) cudaDeviceSynchronize();
-        (void) cudaMemset(e.d_table + keep, 0, (size_t) (e.n - keep) * sizeof(strata::kernels::KvHostPools));
-        (void) cudaDeviceSynchronize();
         for (int64_t i = keep; i < e.n; ++i) {
             e.cpu[(size_t) i] = strata::kernels::KvHostPools{};
             kv_host_free(e.raw[(size_t) i], e.bytes, e.reg[(size_t) i] != 0);
@@ -924,7 +945,6 @@ int64_t qsa_host_kv_shrink(int64_t cells) {
             ++freed;
         }
         e.n = keep;
-        if (cur != e.device) (void) cudaSetDevice(cur);
     }
     if (freed > 0)
         std::fprintf(stderr, "strata: STRATA_KV_HOST_ELASTIC: freed %lld slab(s) (%.2f GiB), %.2f GiB pinned\n",

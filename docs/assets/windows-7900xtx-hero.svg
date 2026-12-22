@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 296" width="1200" height="296" role="img" aria-label="Carnelian Windows RX 7900 XTX Kit: 238.8 tok/s Short Chat Exact (301.4 Fast Mode), 120.8 tok/s 1M Hard Prompt Exact (156 Fast, 240 Fast coding), 0.64 GiB elastic KV start (grows to 10.3 GiB at 1M, auto-frees), 160/160 exact accuracy with 0.000 KL">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 296" width="1200" height="296" role="img" aria-label="Carnelian Windows RX 7900 XTX Kit: short chat 274 tokens/s (was 238) and 1M chat 169 tokens/s (was 127), Exact Mode, tested 2026-12-22; starts with 0.64 GiB chat memory, tested 2026-12-21; 160 of 160 replies the same after a restart, tested 2026-12-19">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#0d1117"/>
@@ -174,17 +174,17 @@
     <rect x="42" y="160" width="264" height="108" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
     <rect x="42" y="160" width="264" height="4" rx="2" fill="#38bdf8"/>
     <path d="M68 178 L62 186 H67 L65 192 L73 183 H68 Z" fill="#38bdf8"/>
-    <text x="80" y="189" class="card-lbl">SHORT CHAT · EXACT</text>
-    <text x="62" y="227" class="card-val" fill="#38bdf8">238.8 tok/s</text>
-    <text x="62" y="252" class="card-sub">301.4 tok/s Fast Mode</text>
+    <text x="80" y="189" class="card-lbl">SHORT CHAT</text>
+    <text x="62" y="227" class="card-val" fill="#38bdf8" font-size="28">274 tokens/s</text>
+    <text x="62" y="252" class="card-sub" font-size="11.4">Was 238 · tested 2026-12-22</text>
 
     <!-- Card 2: 1M Hard Prompt Exact -->
     <rect x="326" y="160" width="264" height="108" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
     <rect x="326" y="160" width="264" height="4" rx="2" fill="#f97316"/>
     <path d="M350 179 L345 185 L350 191 M356 179 L361 185 L356 191" fill="none" stroke="#fb923c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="368" y="189" class="card-lbl">1M HARD PROMPT · EXACT</text>
-    <text x="346" y="227" class="card-val" fill="#fb923c">120.8 tok/s</text>
-    <text x="346" y="252" class="card-sub" font-size="11.6">156 Fast · 240 Fast coding</text>
+    <text x="368" y="189" class="card-lbl">HUGE 1M CHAT</text>
+    <text x="346" y="227" class="card-val" fill="#fb923c" font-size="28">169 tokens/s</text>
+    <text x="346" y="252" class="card-sub" font-size="11.3">Was 127 · tested 2026-12-22</text>
 
     <!-- Card 3: Elastic KV Start -->
     <rect x="610" y="160" width="264" height="108" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
@@ -194,18 +194,18 @@
       <rect x="629" y="184" width="14" height="4" rx="1" opacity="0.65"/>
       <rect x="629" y="189" width="14" height="3" rx="1" opacity="0.35"/>
     </g>
-    <text x="650" y="189" class="card-lbl">ELASTIC KV START</text>
+    <text x="650" y="189" class="card-lbl">CHAT MEMORY AT START</text>
     <text x="630" y="227" class="card-val" fill="#c4b5fd">0.64 GiB</text>
-    <text x="630" y="252" class="card-sub" font-size="11.4">Grows to 10.3 GiB @ 1M · auto-frees</text>
+    <text x="630" y="252" class="card-sub" font-size="11.4">Up to 10.3 at 1M · tested 2026-12-21</text>
 
     <!-- Card 4: Exact Accuracy -->
     <rect x="894" y="160" width="264" height="108" rx="12" fill="#161b22" fill-opacity="0.92" stroke="#30363d" stroke-width="1.2"/>
     <rect x="894" y="160" width="264" height="4" rx="2" fill="#10b981"/>
     <path d="M920 177 L927 180 V186 C927 190 924 192 920 194 C916 192 913 190 913 186 V180 Z" fill="none" stroke="#34d399" stroke-width="1.6" stroke-linejoin="round"/>
     <path d="M917 185.5 L919.5 188 L923.5 183.5" fill="none" stroke="#34d399" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="935" y="189" class="card-lbl">EXACT ACCURACY</text>
+    <text x="935" y="189" class="card-lbl">SAME ANSWER AFTER RESTART</text>
     <text x="914" y="227" class="card-val" fill="#34d399">160 / 160</text>
-    <text x="914" y="252" class="card-sub">0.000 KL · same reply on restart</text>
+    <text x="914" y="252" class="card-sub">Older version · tested 2026-12-19</text>
   </g>
 
   <!-- Subtle bottom-right PCB micro easter egg -->

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/windows-7900xtx-hero.svg" alt="Carnelian Windows RX 7900 XTX Kit: 238.8 tok/s Short Chat Exact (301.4 Fast Mode), 120.8 tok/s 1M Hard Prompt Exact (156 Fast, 240 Fast coding), 0.64 GiB elastic KV start (grows to 10.3 GiB at 1M, auto-frees), 160/160 exact accuracy with 0.000 KL" width="100%" />
+  <img src="docs/assets/windows-7900xtx-hero.svg" alt="Carnelian Windows RX 7900 XTX Kit: short chat 274 tokens/s (was 238) and 1M chat 169 tokens/s (was 127), Exact Mode, tested 2026-12-22; starts with 0.64 GiB chat memory, tested 2026-12-21; 160 of 160 replies the same after a restart, tested 2026-12-19" width="100%" />
 </p>
 
 <p align="center">
@@ -11,41 +11,67 @@
   <a href="KERNELS_AND_CHANGES.md"><b>Kernels</b></a>
 </p>
 
-- **What it is:** Windows 10/11 bit-exact fork of [Carnelian](https://github.com/android-imdad/Carnelian) ([Strata](https://github.com/Niko1221/Strata)) for one **AMD RX 7900 XTX (24 GB)** running **Qwen4-35B-A3B (`UD-IQ4_XS` + BF16 + MTP 5)** up to **1M context**. Built on Carnelian `b6f15be` · Shared upstream in [Carnelian Issue #10](https://github.com/android-imdad/Carnelian/issues/10).
-- **What's new (2026-12-21):** **+10–14% faster at 1M** (bit-exact), **elastic KV RAM** (starts at `0.64 GiB`, saves `5–10 GiB` when set to `1M` — default template is `256K` — and frees `9.7 GiB` of slabs / `~7.5 GB` free RAM back to Windows after a 1M chat), and **`1.8 GiB` less VRAM borrowed** during prompt reads.
-- **What you need:** Windows 10/11, RX 7900 XTX (24 GB), **64 GB RAM** (close big apps before a full 1M prompt), ~50 GB disk, no admin rights.
-- **Honest note:** Shared as-is from one **water-cooled, overclocked** Windows 10 PC (**stock air-cooled cards sit a few % lower**), built & tested with **Claude Code** & **Antigravity**. Other AMD cards can check [`WINDOWS_WDDM_NOTES.md`](WINDOWS_WDDM_NOTES.md) for the Windows driver fix (untested on other cards).
+**Run a big AI model on your own Windows PC, with one graphics card.** It's free, private, and works offline once set up.
+
+| | What you need |
+| :--- | :--- |
+| **The model** | Qwen4-35B-A3B, for chat and coding |
+| **Graphics card** | AMD RX 7900 XTX (24 GB) |
+| **RAM** | 64 GB |
+| **Disk space** | About 50 GB |
+| **Windows** | 10 or 11, no admin rights needed |
+
+**New to this?** Start with the [Windows Guide](WINDOWS_GUIDE.md).
 
 ---
 
 ## ⚡ Speeds at a Glance
 
-| Chat Length | Exact Mode *(default)* | Fast Mode *(optional)* | Prompt Read |
-| :--- | :---: | :---: | :---: |
-| **Short chat** *(greedy, 20-pass median)* | **238.8 tok/s** *(284 ms)* | **301.4 tok/s** *(160 ms)* | — |
-| **250K filled** *(hard prompt)* | **160–164 tok/s** | **184 tok/s** | **6,538 tok/s** *(38 s)* |
-| **500K filled** *(hard prompt)* | **139–141 tok/s** | **160 tok/s** | **5,709 tok/s** *(87 s)* |
-| **1M filled** *(hard prompt)* | **120.8 tok/s** *(64-tok prompt, +10.7% vs 108 off)* | **153–156 tok/s** *(+14% step)* | **4,320 tok/s** *(~228 s)* |
-| **~960K real coding** *(1 run)* | not tested | **239.6 tok/s** *(~217 fair)* | **4,322 tok/s** |
+*Tokens/s means writing speed: higher is better. A token is about ¾ of a word.*
 
-**Exact Mode (default)** gives 100% identical replies every run and after restarts up to 1M (`0.000 KL`). **Fast Mode (optional)** is ~26% faster with the same smarts — just tiny near-tie word variation between runs. *(Real coding prompts write faster than hard prompts because MTP guesses more words right.)*
+| Tested 2026-12-22 | Old version | **New version** | Change |
+| :--- | :---: | :---: | :---: |
+| **Short chat** | 238 tokens/s | **274 tokens/s** | 15% faster |
+| **Huge chat** (1M tokens) | 127–128 tokens/s | **169 tokens/s** | About 33% faster |
+| **Time to read 1M tokens** | 4.2 min | **4.0 min** | A little faster |
+
+- **Old version** means our 2026-12-17 build, so the gain includes the speed-ups we posted on 2026-12-21.
+- **How we tested:** both versions got the same test on the same PC, once each: 160 short replies, then a 1M chat twice.
+- **Settings used:** the 1M chat settings. The download starts with 256K settings, where the ranking file adds only about 1% (1 run).
+- **Your speed may differ:** this PC is water-cooled and overclocked, so expect a few % less on a normal card.
+
+### 🆕 What's new (2026-12-22)
+
+- **Faster:** Claude Opus 5.6 (max effort) spotted that our setup had a placeholder where Strata's real ranking file should be. The real file already comes with Strata, and it puts the most-used parts of the model on the card first.
+- **Same answers:** with randomness turned off (temperature 0), the same questions in the same order get the same replies, even after a restart. That has held in our tests so far, but deeper testing is always a must.
+- **Uses less memory** (added 2026-12-21): it starts small, grows with long chats, then gives memory back.
+
+### Which mode should I use?
+
+**Exact Mode. It's already on**, and all the speeds above use it.
+
+There is also a Fast Mode, but with the normal setup it's probably not worth it now. It's about the same in short chats (275 tokens/s), slower in huge ones (144–163), and a few words may change each time. [See the full comparison](#-deep-dives--charts).
 
 ---
 
 ## 🚀 Quick Start
 
-**Human guide:** [`WINDOWS_GUIDE.md`](WINDOWS_GUIDE.md) *(includes optional DFlash2 & Fast Mode)* · **AI Agent guide:** [`WINDOWS_AGENT_SETUP.md`](WINDOWS_AGENT_SETUP.md)
+**1. Get the files.** Paste this into PowerShell:
 
 ```powershell
 git clone -b windows-7900xtx https://github.com/DovaSinS/Carnelian.git C:\AI\Carnelian
 cd C:\AI\Carnelian
 ```
 
-*(Optional preflight: double-click [`check-windows-setup.bat`](check-windows-setup.bat) to verify Python, VS 2022, RAM, space-free paths & GPU index.)*
+**2. Check your PC.** Double-click [`check-windows-setup.bat`](check-windows-setup.bat). It tells you if anything is missing.
 
-1. **Build:** run [`build-windows-template.bat`](build-windows-template.bat) (space-free path, auto-downloads ROCm wheels, no admin or HIP SDK needed).
-2. **Prepare model:** follow Carnelian's [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md) (sections 3 & 4).
-3. **Run locally:** update paths & GPU index (`0`, or `1` with an enabled Ryzen iGPU) in [`config-template-256k-bf16.json`](config-template-256k-bf16.json) (local-only `127.0.0.1:8080`, Exact Mode, defaults to `256K` — set `--max-context 1048576` + `STRATA_EXPERT_SLOTS_MAX=8000` for `1M`) and start the server.
+**3. Build it.** Double-click [`build-windows-template.bat`](build-windows-template.bat). It downloads what it needs.
+
+**4. Get the model and start it.** Follow the [Windows Guide](WINDOWS_GUIDE.md), step by step.
+
+**5. Chat.** Open `http://127.0.0.1:8080` in your browser. Only your PC can reach it.
+
+*Using an AI coding agent? Give it the [Agent Guide](WINDOWS_AGENT_SETUP.md), or copy the prompt below.*
 
 <details>
 <summary><b>🤖 Copy-paste prompt for Claude Code / Antigravity / AI coding agents</b></summary>
@@ -60,23 +86,70 @@ Follow WINDOWS_AGENT_SETUP.md in this repo to preflight, build, and configure Ca
 
 ## 📂 Deep Dives & Charts
 
+*Want the details? Click any line to open it.*
+
+<details>
+<summary><b>📝 What changed &amp; project status</b></summary>
+
+- **What it is:** a Windows fork of [Carnelian](https://github.com/android-imdad/Carnelian) (itself built on [Strata](https://github.com/Niko1221/Strata)), based on Carnelian `b6f15be`. Shared upstream in [Carnelian issue #10](https://github.com/android-imdad/Carnelian/issues/10).
+- **What it runs:** Qwen4-35B-A3B (`UD-IQ4_XS` + BF16 + MTP 5), with up to 1M tokens of context.
+
+**What changed since the 2026-12-17 build**
+
+- **Real expert ranking** (`qwen4_strp_ranks.bin`, 2026-12-22): the most-used parts of the model now go on the card first. The file is [Strata's own work](https://github.com/Niko1221/Strata/commit/67f7ff81). Our template used a placeholder instead, until Opus 5.6 spotted it. In its own 3-prompt test, it made Exact Mode about 14% faster at 8,000 slots, or 19% at 8,500, which needs more free graphics memory.
+- **Using Strata on another AMD card?** You may have the placeholder too. Strata's setup gives NVIDIA cards the real file (since v0.2.33), but most AMD cards still get the placeholder (checked 2026-12-23). To use the real one, point `--expert-profile` at `terminal/data/qwen4_strp_ranks.bin`. It only matters if the whole model doesn't fit on your card, and here it helped Exact Mode but not Fast Mode.
+- **Faster 1M chats:** a new exact scorer made each 1M step 10–14% faster (tested 2026-12-21).
+- **Less RAM** (2026-12-21): chat memory starts at `0.64 GiB`. After a 1M chat, about `7.5 GB` goes back to Windows.
+- **Less graphics memory** (2026-12-21): reading a prompt borrows `1.8 GiB` less.
+- **Restart check** (2026-12-22): 37 of 37 requests gave the same reply after a restart, up to `987K` tokens (temperature 0, same order).
+
+**Where it stands**
+
+- This looks close to the limit for exact answers on this card under Windows. The last ideas we tried gave about 0% or were slower ([dropped list](KERNELS_AND_CHANGES.md#switches-and-ideas-dropped)).
+- I'll still check other open-source engines for new speed-ups now and then.
+- Next up: trying another model in 4-bit, just for some fun.
+
+**Good to know**
+
+- It's shared as-is from one PC, and was built and tested with Claude Code and Antigravity.
+- Other AMD cards are untested. The [Windows driver notes](WINDOWS_WDDM_NOTES.md) may still help.
+
+</details>
+
 <details>
 <summary><b>⚖️ Exact vs. Fast Mode — chart, full comparison &amp; how to switch</b></summary>
 
 <p align="center">
-  <img src="docs/assets/windows-7900xtx-exact-vs-fast.svg" alt="Exact Mode vs Fast Mode (2026-12-21): Exact default 238.8 tok/s short, 160/160 restart parity, 120.8 tok/s at 1M (19.1 to 17.3 ms, +10.7%) vs Fast optional 301.4 tok/s short (+26%), 1M hard 153-156 tok/s (+14%), ~960K code 239.6 tok/s (~217 fair, 1 run)" width="100%" />
+  <img src="docs/assets/windows-7900xtx-exact-vs-fast.svg" alt="Exact vs Fast Mode, tested 2026-12-22. Exact: short chat 274 tokens/s (was 238), 1M chat 169 (was 127), 1M read in 4.0 min. Fast: short chat 275 (was 281), 1M chat 144-163 (was 121-137), 1M read in 4.0 min fresh or 7.4 min after 160 short chats. Same reply after a restart, tested 2026-12-19: Exact 160 of 160, Fast 36 of 160" width="100%" />
 </p>
 
-| MTP on · greedy · 1M max-ctx cap | Exact Mode *(default)* | Fast Mode *(optional)* |
-| :--- | :---: | :---: |
-| **Short-chat writing** *(20-pass median / BB score)* | **238.8 tok/s** *(224.5)* | **301.4 tok/s** *(282.7)* · ~26% faster |
-| **First token** | 284 ms | **160 ms** |
-| **Filled-prompt writing** *(250K / 500K / 1M)* | **160–164 / 139–141 / 120.8 tok/s** *(1M: 19.14 → 17.29 ms, +10.7%)* | **153–156 tok/s @ 1M** *(15.13 → 13.27 ms, +14%)* · **~217–240 @ ~960K code** |
-| **Same reply after a restart** *(160 replies)* | **160 / 160** | 36 / 160 |
-| **Same reply, 20 repeats in one run** | **20 / 20** | every repeat differed |
-| **Same reply after a restart** *(250K / 500K / 1M)* | ✅ / ✅ / ✅ | not tested |
+| MTP on · greedy · 1M max-ctx cap | Exact Mode *(default)* | Fast Mode *(optional)* | Tested |
+| :--- | :---: | :---: | :---: |
+| **Short chat, new** *(20-pass median / BB score)* | **273.7 / 263.2** | **275.2 / 258.9** | 2026-12-22 |
+| **Short chat, old** *(20-pass median / BB score)* | 237.6 / 224.9 | 280.5 / 262.7 | 2026-12-22 |
+| **First token, new / old** *(median)* | **170 / 251 ms** | 368 / 304 ms | 2026-12-22 |
+| **1M writing, new** *(~982K prompt, 2 rounds)* | **168.5–169.5 tok/s · 12.3–12.4 ms/win** | 144–163 tok/s · 14.0–14.2 ms/win | 2026-12-22 |
+| **1M writing, old** *(same prompt, 2 rounds)* | 127–128 tok/s · 15.2 ms/win | 121–137 tok/s · 16.2–17.5 ms/win | 2026-12-22 |
+| **1M prompt read, new / old** | **4,056–4,096 / 3,905–3,958 tok/s** | 2,207–2,220 / 3,008–3,052 tok/s | 2026-12-22 |
+| **1M first, no short chats before, new** | not run | read 4,106–4,156 tok/s · wrote 148–158 tok/s | 2026-12-22 |
+| **Same 1M reply twice in one run** | ✅ new and old | ❌ new and old | 2026-12-22 |
+| **250K / 500K writing, old** | 160–164 / 139–141 tok/s | — | 2026-12-19 |
+| **Same reply after a restart, old** *(160 replies)* | **160 / 160** | 36 / 160 | 2026-12-19 |
+| **Same reply after a restart, old** *(250K / 500K / 1M)* | ✅ / ✅ / ✅ | not tested | 2026-12-19 |
 
-*With DFlash2 instead (2026-12-14): 244.6 tok/s exact / 321.5 fast on short chats, 146 / 127 / 114–118 tok/s at 250K / 500K / 1M, and the same 160 / 160 restart result.*
+*New = this update (new build + real expert ranking). Old = the 2026-12-17 build + generic ranking. 1 run per arm; Exact capped at 8,000 slots, Fast had 8,617 (new) and 8,809 (old). A separate Exact run the same day with 8,386 slots (more than 8,000) measured 283.8 tok/s. Each 1M speed is timed over only about 140–200 tokens, so expect a few % between runs.*
+
+**Which helper is quicker? (new version, same test, 1 run each)**
+
+| Helper | Short chat, Exact / Fast *(tok/s)* | 1M writing, Exact / Fast *(tok/s)* | 1M read, Exact / Fast | Tested |
+| :--- | :---: | :---: | :---: | :---: |
+| **MTP 5** *(default)* | 273.7 / 275.2 | **168.5–169.5** / 144–163 | 4.0 / 7.4 min | 2026-12-22 |
+| **DFlash2** *(RadixArk, Q8)* | **286.1 / 297.9** | 159–166 / 134–164 | **3.9 / 3.9 min** | 2026-12-23 |
+| **DFlash2 v3** *(omkardamame, Q8)* | 283.9 / 291.2 | 160–162 / 132–162 | 3.9 / 4.5 min | 2026-12-23 |
+
+*In Exact Mode all three gave the same 1M reply, byte for byte. v3 was no faster here than the original DFlash2. In an older coding replay (2026-12-17/18, Fast Mode), MTP beat DFlash2 by 9–17%. Older DFlash2 numbers (2026-12-14, old version): 244.6 exact / 321.5 fast on short chats, and 160 / 160 the same after a restart.*
+
+**For 1M chats:** in [`config-template-256k-bf16.json`](config-template-256k-bf16.json), set `--max-context 1048576` and `STRATA_EXPERT_SLOTS_MAX=8000`. The GPU index is `0`, or `1` with an enabled Ryzen iGPU.
 
 **The 7 Exact Mode switches (remove them from `config-template-256k-bf16.json` for Fast Mode, keep `STRATA_RDNA_OFF=1024`):**
 - `args`: `"--pcie-frac", "0", "--adapt-swaps", "0"`
@@ -112,9 +185,9 @@ Follow WINDOWS_AGENT_SETUP.md in this repo to preflight, build, and configure Ca
 
 *All 8 requests were faster per window with ALL-ON. Part of the `190.4 → 239.6 tok/s` jump comes from Fast Mode acceptance variance (kept separate from the older `2026-12-17/18` table above so `239.6` is not misread against `~475K: 214.0`).*
 
-#### BetterBench 0.6.1 (temp `0.7`, top-p `0.95`, top-k `20`, cold cache, 20 passes/category)
+#### BetterBench 0.6.1 — tested 2026-12-12 (temp `0.7`, top-p `0.95`, top-k `20`, cold cache, 20 passes/category)
 
-*(`temp 0.7` scores lower than greedy `301.4` because random sampling accepts fewer draft guesses.)*
+*(`temp 0.7` usually scores lower than greedy because random sampling accepts fewer draft guesses.)*
 
 | Category | DFlash2 Q8 (tok/s) | MTP 5 (tok/s) | DFlash2 TTFT / p99 | MTP 5 TTFT / p99 |
 | :--- | ---: | ---: | ---: | ---: |
@@ -130,7 +203,7 @@ Follow WINDOWS_AGENT_SETUP.md in this repo to preflight, build, and configure Ca
 
 *Category weights: code 0.30, reasoning 0.20, prose 0.15, json 0.15, file_edit 0.10, summarization 0.10. Re-run 2026-12-19 (`256K` max context, Fast Mode): MTP **274.8 tok/s** median vs DFlash2 `275.7` (about even).*
 
-#### Cold Prompt Reading Sweep (2K – 64K)
+#### Cold Prompt Reading Sweep (2K – 64K) — tested 2026-12-12
 
 | Target Depth | Prompt Tokens (med) | Prefill Median (tok/s) | TTFT p50 |
 | :---: | ---: | ---: | ---: |
@@ -140,7 +213,7 @@ Follow WINDOWS_AGENT_SETUP.md in this repo to preflight, build, and configure Ca
 | ~32K | 23,624 | **6,595.0** | 3,591.6 ms |
 | ~64K | 47,064 | **6,710.2** | 7,024.0 ms |
 
-#### Hard-Prompt Long-Context Sweep (Short to 1M)
+#### Hard-Prompt Long-Context Sweep (Short to 1M) — tested 2026-12-12, except the 1M row
 
 | Length | Max Ctx | Prompt Read (tok/s) | With DFlash2 (tok/s) | With MTP 5\* (tok/s) | Plain — Both Off (tok/s) |
 | :--- | :---: | ---: | ---: | ---: | ---: |
@@ -151,7 +224,7 @@ Follow WINDOWS_AGENT_SETUP.md in this repo to preflight, build, and configure Ca
 | **500K** | 512K | **5,709** *(87.4 s)* | **147** *(143–150)* | **160** *(141–179)* | **117** |
 | **1M** *(2026-12-21)* | 1M | **4,320** *(~228 s)* | — | **153–156** *(13.3 ms/win)* | — |
 
-*\* `Short` (`330`) is a single-prompt sweep, not the 20-pass greedy `301.4` or `temp 0.7` `270.8` BetterBench medians. `Short/25K/89K` MTP 5 from earlier pass; `250K/500K` live; `1M` hard prompt measured `2026-12-21` in Fast Mode (`15.13 → 13.27 ms/win`, 1 run per arm). Not directly comparable with Carnelian's Linux table (`UD-IQ4_XS` vs `IQ3_S`, OC/water-cooled GPU, full BF16, `STRATA_GDN_CHUNKED=1`).*
+*\* `Short` (`330`) is a single-prompt sweep, not a 20-pass median. `Short/25K/89K` MTP 5 from earlier pass; `250K/500K` live; `1M` hard prompt measured `2026-12-21` in Fast Mode (`15.13 → 13.27 ms/win`, 1 run per arm). Not directly comparable with Carnelian's Linux table (`UD-IQ4_XS` vs `IQ3_S`, OC/water-cooled GPU, full BF16, `STRATA_GDN_CHUNKED=1`).*
 
 </details>
 
@@ -163,7 +236,7 @@ Follow WINDOWS_AGENT_SETUP.md in this repo to preflight, build, and configure Ca
 | **OS** | Windows 10 (Build 19045) |
 | **CPU** | AMD Ryzen 7 9800X3D (8C/16T, **-10 Curve Optimizer**) |
 | **RAM** | 64 GB DDR5 (2×32 GB) @ 6000 MT/s |
-| **GPU** | AMD Radeon RX 7900 XTX 24 GB (`gfx1100`, AMD driver `32.0.32029.2010`) |
+| **GPU** | AMD Radeon RX 7900 XTX 24 GB (`gfx1100`, AMD driver `32.0.32031.5009` since 2026-12-17, `32.0.32029.2010` before) |
 | **GPU Tuning (OC/UV)** | Core target **3100 MHz** (~**3047 MHz** avg max), **1130 mV** UV, **VRAM 2700 MHz Fast Timing**, **+15% power limit** (**430 W** max). No voltage-reporting mod used |
 | **Cooling** | Custom water loop (~30 °C avg water temp) |
 | **Model & Drafter** | Qwen4-35B-A3B `UD-IQ4_XS` + MTP 5 *(default)* or DFlash2 Q8 |
@@ -199,7 +272,7 @@ Every kept speedup passed automated exactness tests on this PC with **zero measu
 | **Decode Kernels** | Fused 7900 XTX launches (`STRATA_XTX_FUSE=169225858` MTP / `169225346` DFlash2), device hits, `FLUSH_US=100` ([routhjim `xtx-qwen4`](https://github.com/routhjim/Strata/tree/xtx-qwen4)) | Removes Windows WDDM launch & 2 ms poll stalls |
 | **BF16 Layer Link** | In-flight BF16 hyper-connection read (`rdna_gr.cu`, `STRATA_HC_Q8=0`) | Faster exact BF16 read with zero 8-bit drift |
 | **Long-Context QSA** | Exact two-pass block scorer + split/sample top-k on HIP RDNA3 | 250K prefill `40.2 → 38.1 s` (**-5.3%**), plain decode `+6.0%` |
-| **Repeatability Fix** | `STRATA_RDNA_OFF=1024` + 7 exact-mode defaults | 100% identical replies across restarts up to `1M` |
+| **Repeatability Fix** | `STRATA_RDNA_OFF=1024` + 7 exact-mode defaults | Identical replies across restarts in our tests, up to `1M` (temperature 0, same requests in the same order) |
 | **Prompt Read** | `STRATA_KV_STAGE_FIT=1` + `STRATA_KV_HOST_DMA=1` | Stage fit: short prompts **+23–29%** · DMA: +2.5–2.8% at `25K–89K` |
 | **1M Decode Scorer** | `STRATA_QSA_ROWS_HIP=1` (Wave32 DPP single-pass 1–8 query scorer, 0 spills) | Exact 1M `19.14 → 17.29 ms` (**+10.7%**); Fast 1M `15.13 → 13.27 ms` (**+14%**); ~960K code `17.61 → 15.43 ms` |
 | **Elastic 1M KV & RAM Fixes** | `STRATA_KV_HOST_ELASTIC=1`, `STRATA_KV_HOST_ELASTIC_SHRINK=1`, `STRATA_PLE_ADMIT_KV=1`, `STRATA_UNLOCK_TRIM=1`, `STRATA_KV_STAGE_ROUND=1` + upstream `STRATA_KV_PREFETCH=1`, `STRATA_PF_HC_REGION=1`, `STRATA_EMB_REUSE_ACCOUNT=1` | Starts at `0.64 GiB` KV RAM (saves 5–10 GiB below 1M), frees `9.67 GiB` of slabs (`~7.5 GB` free RAM back to Windows) after 1M, borrows `1.8 GiB` less VRAM during prefill |
@@ -217,5 +290,5 @@ Full kernel details, dropped experiments & rollback steps: **[`KERNELS_AND_CHANG
 
 - **[Strata](https://github.com/Niko1221/Strata)** (Niko1221 & contributors, MIT) · **[Carnelian](https://github.com/android-imdad/Carnelian)** (android-imdad, MIT)
 - **[routhjim](https://github.com/routhjim/Strata/tree/xtx-qwen4)** (MIT) — huge thank you for the `xtx-qwen4` fused decode kernels (`STRATA_XTX_FUSE`)
-- **[nicejunjie](https://github.com/nicejunjie/Strata-rdna3)** (MIT) · **[llama.cpp / ggml](https://github.com/ggml-org/llama.cpp)** (MIT) · **[RadixArk](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** (Apache-2.0 DFlash2)
+- **[nicejunjie](https://github.com/nicejunjie/Strata-rdna3)** (MIT) · **[llama.cpp / ggml](https://github.com/ggml-org/llama.cpp)** (MIT) · **[RadixArk](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** (Apache-2.0 DFlash2) · **[omkardamame](https://huggingface.co/omkardamame/Qwen4-35B-A3B-DFlash2-v3)** (Apache-2.0 DFlash2 v3)
 - **Qwen** · **Unsloth** · **AMD ROCm** · **[BetterBench](https://github.com/GGZ14/BetterBench)** · **Claude Code & Antigravity** (AI tooling)

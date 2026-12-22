@@ -72,7 +72,6 @@ Follow [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md) sections **3 & 4** using `C:
 2. Run in order:
    - `terminal\tools\qwen4_split_gguf.py`
    - `terminal\tools\iq_pack.py --compat-bf16`
-   - `terminal\tools\qwen4_neutral_profile.py`
    - `terminal\tools\mtp_qwen4_rt.py --gguf <sidecar> --out C:\AI\models\qwen4-35b-a3b\mtp-rt` (the template's `--mtp` folder)
    - DFlash2 instead of MTP (optional): `terminal\tools\dflash2_pack.py` and the DFlash2 steps in `WINDOWS_GUIDE.md`
 
@@ -83,7 +82,7 @@ Follow [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md) sections **3 & 4** using `C:
 1. Copy `config-template-256k-bf16.json` to `C:\AI\Carnelian\terminal\config-256k-bf16.json`.
 2. Replace `C:\\AI\\...` placeholder paths with the user's real space-free paths (escaped `\\` in JSON), set `"gpu"` (`0` or `1`), and keep `"host": "127.0.0.1"`.
 3. **Exact Mode (default in template):** Keeps `--pcie-frac 0`, `--adapt-swaps 0`, `STRATA_EXPERT_SLOTS_MAX=9000` (change to **`8000`** if `--max-context` is `524288` or `1048576`), `STRATA_IQ_MT_MIN=1`, `STRATA_SPEC_FIXED=1`, `STRATA_PREFILL_CPU_SHARE=0`, `STRATA_PREFILL_HOST_PLAN=0`, and `STRATA_RDNA_OFF=1024`.
-4. **Optional Fast Mode (~26% faster writing):** Only if the user requests maximum daily speed instead of identical post-restart wording, remove those 7 repeatability switches (keep `STRATA_RDNA_OFF=1024`).
+4. **Optional Fast Mode (no faster with MTP, tested 2026-12-22):** Only if the user asks for it, remove those 7 repeatability switches (keep `STRATA_RDNA_OFF=1024`).
 
 ---
 

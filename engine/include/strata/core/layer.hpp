@@ -306,6 +306,8 @@ void qsa_set_kv_host_elastic(bool enabled);
 bool qsa_host_kv_ensure(int64_t cells);
 /// Frees elastic host K/V slabs above `cells` (always keeps at least slab 0) on a quiet device; returns slabs freed.
 int64_t qsa_host_kv_shrink(int64_t cells);
+/// Host-only: whether qsa_host_kv_shrink(cells) would free anything (so a caller can skip its GPU wait).
+bool qsa_host_kv_shrink_wanted(int64_t cells);
 /// Total bytes of unallocated elastic host K/V slabs across all layers (0 when STRATA_KV_HOST_ELASTIC is off).
 uint64_t qsa_host_kv_unallocated_bytes();
 /// Cells every elastic state can hold now (INT64_MAX when none is elastic).

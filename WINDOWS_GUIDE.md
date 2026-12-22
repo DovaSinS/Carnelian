@@ -78,7 +78,7 @@ Follow Carnelian's own guide, `docs/AGENT_SETUP.md`, sections 3 and 4:
 1. Download the model.
 2. Cut out the 40-layer trunk (`terminal/tools/qwen4_split_gguf.py`).
 3. Build the pack and tokenizer (`terminal/tools/iq_pack.py --compat-bf16`).
-4. Make the 40x256 expert profile (`terminal/tools/qwen4_neutral_profile.py`).
+4. Nothing to make for the expert ranking: it comes with the code (`terminal\data\qwen4_strp_ranks.bin`).
 5. Make the MTP drafter from Unsloth's `mtp-Qwen4-35B-A3B-Q8_0.gguf` (https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/MTP, 2.0 GB; the tested file is the 2026-12-07 update, SHA-256 `09ee7bbed8eb6e8108c4d5eadbfb34f24e899a74ebae65a6675e7b0d660d7cf6`):
    `terminal/tools/mtp_qwen4_rt.py --gguf mtp-Qwen4-35B-A3B-Q8_0.gguf --out C:\AI\models\qwen4-35b-a3b\mtp-rt`
    (an `mtp-rt` folder of about 923 MB; see `docs/QWEN4_35B.md`, section 9). For DFlash2 instead, see
@@ -95,7 +95,7 @@ UD-Q4_K_XL download. The config template expects these names; change them if you
 | `tokenizer` | `C:\AI\models\packs\qwen4-35b-a3b-ud-iq4_xs\tokenizer` |
 | `--native`, `--native-dense-gguf` | `C:\AI\models\qwen4-35b-a3b\trunk40-UD-IQ4_XS.gguf` |
 | `--ple-gguf` | `C:\AI\models\qwen4-35b-a3b\Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf` |
-| `--expert-profile` | `C:\AI\models\qwen4-35b-a3b\expert-profile-40x256.bin` |
+| `--expert-profile` | `C:\AI\Carnelian\terminal\data\qwen4_strp_ranks.bin` (part of the code) |
 | `--mtp` | `C:\AI\models\qwen4-35b-a3b\mtp-rt` |
 | `--mtp-draft-vocab` | `C:\AI\Carnelian\terminal\data\draft_vocab_en.bin` (part of the code) |
 
@@ -118,26 +118,26 @@ Settings in the template you should know:
 | `STRATA_XTX_FUSE` | `169225858` | The fused 7900 XTX decode launches that passed the bit-exact gate, plus `512` for the fused MTP draft step. |
 | `STRATA_VERIFY_FLUSH_US`, `STRATA_VERIFY_DEVICE_HITS`, `STRATA_FUSE_CONVAB`, `STRATA_GU_NT512_IQ4` | as in the template | The rest of the tested exact set. |
 | `--pcie-frac`, `--adapt-swaps` | `0`, `0` | Exact mode: disables dynamic PCIe splitting and runtime expert swapping. |
-| `STRATA_EXPERT_SLOTS_MAX` | `9000` | Exact mode: locks VRAM expert slots across restarts (use `8000` above 256K max context). |
+| `STRATA_EXPERT_SLOTS_MAX` | `9000` | Exact mode: locks VRAM expert slots across restarts (above 256K max context use `8000`, or `8500` for 0–4% faster writing if ~0.8 GiB more VRAM is free at start). |
 | `STRATA_IQ_MT_MIN`, `STRATA_SPEC_FIXED` | `1`, `1` | Exact mode: fixed quant threading and fixed draft step sizing. |
 | `STRATA_PREFILL_CPU_SHARE`, `STRATA_PREFILL_HOST_PLAN` | `0`, `0` | Exact mode: keeps the CPU out of prompt reading and host-side planning. |
-| `STRATA_RDNA_OFF` | `1024` | Fixes DFlash2 on-vs-off rounding differences (`20/20` match) at 0% speed cost. MTP on vs no drafter is not word-for-word equal (`143 / 160` short replies match); with MTP on, replies still repeat exactly, run after run and after a restart. |
+| `STRATA_RDNA_OFF` | `1024` | Fixes DFlash2 on-vs-off rounding differences (`20/20` match) at 0% speed cost. MTP on vs no drafter is not word-for-word equal (`143 / 160` short replies match); with MTP on, replies still repeat exactly, run after run and after a restart (temperature 0, same requests in the same order). |
 
 The three new long-chat speedups need no setting. They are on by default for a discrete RDNA3 card:
 `STRATA_SELECT_TWO_PASS`, `STRATA_TOPK_SAMPLE` and `STRATA_SELECT_LONG`.
 
-### Optional: Switching to Fast Mode (~26% faster)
+### Optional: Switching to Fast Mode
 
-Exact Mode is enabled by default in `config-template-256k-bf16.json` so replies match word-for-word between runs and across restarts (even at `1M` context). For daily chat or coding where identical wording across restarts isn't needed:
+Exact Mode is enabled by default in `config-template-256k-bf16.json` so replies match word-for-word between runs and across restarts (even at `1M` context), as long as you use temperature 0 and send the same requests in the same order. For daily chat or coding where identical wording across restarts isn't needed:
 
 1. Remove the 7 repeatability settings from `"args"` (`--pcie-frac 0`, `--adapt-swaps 0`) and `"env"` (`STRATA_EXPERT_SLOTS_MAX`, `STRATA_IQ_MT_MIN`, `STRATA_SPEC_FIXED`, `STRATA_PREFILL_CPU_SHARE`, `STRATA_PREFILL_HOST_PLAN`), keeping `STRATA_RDNA_OFF=1024`.
-2. Restart the server (no rebuild needed). Writing speed jumps ~26% with MTP (`301.4` vs `238.8 tok/s` at `1M` max context) and ~31% with DFlash2 (`321.5` vs `244.6`) with the same model quality, though near-tie words may vary slightly between runs.
+2. Restart the server (no rebuild needed). With MTP, Fast Mode is probably not worth using now: it is no faster in short chats (`275` vs `274 tok/s`) and slower at 1M (tested 2026-12-22). With DFlash2, Fast Mode is about 4% faster in short chats (`298` vs `286 tok/s`, tested 2026-12-23, 1 run each). Model quality is the same, but near-tie words may vary between runs.
 
 ### Optional: Using DFlash2 instead of MTP
 
 MTP is the default because it was faster in real coding work on this PC: replaying the same recorded Claude Code
 sessions (prompt cache on), MTP wrote **9–17% faster** than DFlash2 Q8 at every length from 20K to 256K. DFlash2 is
-still about 5% faster on short plain chats, and MTP reads prompts slower (2–3% in a same-build test, 6–14% across builds).
+still about 4–8% faster on short plain chats (tested 2026-12-23), and MTP reads prompts slower (2–3% in a same-build test, 6–14% across builds).
 
 To switch `config-template-256k-bf16.json` from MTP to DFlash2:
 
@@ -181,7 +181,7 @@ Then try a quick test:
 
 ## 10. Turning things off and rolling back
 
-- **Switch to Fast Mode (~26% faster writing, slight run-to-run variation):** remove the 7 exact-mode repeatability settings (`--pcie-frac 0`, `--adapt-swaps 0`, `STRATA_EXPERT_SLOTS_MAX`, `STRATA_IQ_MT_MIN`, `STRATA_SPEC_FIXED`, `STRATA_PREFILL_CPU_SHARE`, `STRATA_PREFILL_HOST_PLAN`) from your config and restart the server. No rebuild is needed.
+- **Switch to Fast Mode (about the same speed with MTP, slight run-to-run variation):** remove the 7 exact-mode repeatability settings (`--pcie-frac 0`, `--adapt-swaps 0`, `STRATA_EXPERT_SLOTS_MAX`, `STRATA_IQ_MT_MIN`, `STRATA_SPEC_FIXED`, `STRATA_PREFILL_CPU_SHARE`, `STRATA_PREFILL_HOST_PLAN`) from your config and restart the server. No rebuild is needed.
 - **One new speedup:** add it to the config's `"env"` with the value `"0"`, for example
   `"STRATA_SELECT_TWO_PASS": "0"`, and restart the server. No rebuild is needed.
 - **All of the card's exact defaults:** `"STRATA_GFX11_DEFAULTS": "0"`.

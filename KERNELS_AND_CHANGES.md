@@ -131,12 +131,18 @@ sizes, and it passes both with and without `STRATA_Q4_OPT`.
 ### 8. Repeatability fix: STRATA_RDNA_OFF=1024 and exact-mode defaults
 
 - **`STRATA_RDNA_OFF=1024` (`rdna_mmvq.cu`):** turns off the 4+ column `Q5_K` `rdna_kq_mmvq2` rounding-order difference so
-  DFlash2 on gives the exact same replies as DFlash2 off (`20 / 20`) at 0% speed cost. MTP on vs no drafter is not word-for-word equal (`143 / 160` short replies match); with MTP on, replies still repeat exactly, run after run and after a restart.
+  DFlash2 on gives the exact same replies as DFlash2 off (`20 / 20`) at 0% speed cost. MTP on vs no drafter is not word-for-word equal (`143 / 160` short replies match); with MTP on, replies still repeat exactly, run after run and after a restart (temperature 0, same requests in the same order).
 - **Exact-mode repeatability defaults (`config-template-256k-bf16.json`):** `--pcie-frac 0`, `--adapt-swaps 0`,
   `STRATA_EXPERT_SLOTS_MAX=9000` (`8000` above 256K max context), `STRATA_IQ_MT_MIN=1`, `STRATA_SPEC_FIXED=1`,
   `STRATA_PREFILL_CPU_SHARE=0`, and `STRATA_PREFILL_HOST_PLAN=0` keep floating-point reduction order fixed across
   runs and restarts (`160 / 160` short replies and identical replies after restarts at `250K`, `500K`, and `1M` / `987K`;
   with DFlash2 on 2026-12-14 and again with MTP on 2026-12-19).
+- **Real expert ranking (template, 2026-12-22):** `--expert-profile` now points to `terminal\data\qwen4_strp_ranks.bin`
+  (made by Strata, commit `67f7ff81`) instead of a neutral placeholder. Exact Mode writing (3 prompts, 2 passes): `238.7 -> 273.2 tok/s` at `8000` slots and
+  `285.0 tok/s` at `8500`, but only about `+1%` at the template's `9000` (1 run). Fast Mode: no gain. **`8000` or `8500` slots at 1M:**
+  `8500` writes 0–4% faster but needs ~0.8 GiB more free VRAM at start; with too little free, the engine takes fewer slots and
+  replies change, so `8000` is the safe pick (two starts at `8500` got only `8386` and `8392`). Replies differ from the old template's. After a restart at 1M, all `37 / 37` requests
+  (up to `987K`) were identical at each of the two settings.
 
 ### 9. Prompt reading: STRATA_KV_STAGE_FIT=1 and STRATA_KV_HOST_DMA=1 (2026-12-17, re-checked 2026-12-19)
 
@@ -181,7 +187,8 @@ RDNA3 Wave32 DPP port of upstream Strata's `STRATA_QSA_ROWS` single-pass scorer 
   but was not triggered on this 64 GB PC because enough RAM was free at startup.*
 - **`STRATA_KV_HOST_ELASTIC_SHRINK=1` (`layer.hpp`, `layer.cpp`, `generate.cpp`):**
   on chat reset (after `kv_quiesce()`), zeroes `d_table` entries above `max(n + 256, conversations.longest_tokens() + 256)`
-  and frees pinned slabs back to Windows (always keeping slab 0). Logged `150` slabs (`9.67 GiB`) freed after 1M
+  and frees pinned slabs back to Windows (always keeping slab 0). It skips the GPU wait when no slab is past that size
+  (2026-12-21: before, every request waited), and waits twice per GPU (before and after the clear), not twice per layer. Logged `150` slabs (`9.67 GiB`) freed after 1M
   (Windows free RAM rose `8.41 -> 15.94 GiB` in `rw05` and `13.6 -> 21.1 GB` in the Fast Mode run).
 - **`STRATA_PLE_ADMIT_KV=1` (`generate.cpp`, `layer.cpp`):** counts full host KV (`10.31 GiB` at 1M) in `ple_resident_admit`.
 - **`STRATA_UNLOCK_TRIM=1` (`engine/src/platform/memory.cpp`):** lowers `SetProcessWorkingSetSizeEx` before the second
@@ -247,10 +254,13 @@ These are on by default for a discrete RDNA3 card, with no setting needed: `STRA
 | One-launch HC kernel | None | Bit-exact but not faster. |
 | `STRATA_RDNA_ROWS2` (two rows/wave in `rdna_mmvq.cu`, `stew675` / `llama-cpp-rdna-boosts` idea) | ~0% | Bit-exact, no gain on matched runs; removed. |
 | `STRATA_HGL_PERSIST` / `STRATA_VERIFY_HGL_FLUSH` (persistent launch thread + post-launch stream query from Strata `#9144`, `rituos` / `ric20527`) | ~0% (`17.13 → 17.07 ms`) | Bit-exact, negligible gain on this fork (`STRATA_VERIFY_FLUSH_US=100` already covers the WDDM stall); removed. |
+| MTP 5-step burst (queue all draft steps at once, trim at the first stop afterwards) | Loss | Measured before building (`STRATA_DRAFT_TIMING=1`, short chat, coding replay, 1M): host gaps between draft steps are only `0.19-0.20 ms` a round, and a burst would spend `0.75-1.07 ms` of GPU on steps the stop rule throws away. Not built. |
+| MTP draft-0 wait / `STRATA_MTP_HIP_PRIO` 0 vs 1 | ~0% | The `~0.55 ms` wait before the first draft step is `~0.25 ms` of normal overlap with the async commit plus a `~0.28 ms` fixed first-launch latency (seen on an idle GPU too). `HIP_PRIO` 0 vs 1: `11.35-11.47 ms/window` either way; a sync commit only moves the time (`11.44` vs `11.49`). No code change. |
+| INT8 two-pass 1M decode scorer (`STRATA_QSA_I8`, an INT8 copy of the index keys + exact rescore of the blocks near the cut-off) | 6% slower | Bit-exact (32/32 replies, 33/33 logits, 1M reply identical, 0 ids differ over 3,960 checked rows), but Exact Mode 1M A/B/A/B `16.60 / 16.47 -> 17.55 / 17.64 ms/window` (`+1.1 ms`) and `338 MiB` of VRAM (~209 expert slots). The old scorer is only ~1-1.5 ms of a 1M window, so the ceiling was ~1 ms. Removed. |
 
 ## How to roll back
 
-- **Switch from Exact Mode to Fast Mode (~26% faster writing, slight run-to-run variation):** remove the 7 exact-mode
+- **Switch from Exact Mode to Fast Mode (about the same speed with MTP, slight run-to-run variation):** remove the 7 exact-mode
   repeatability settings (`--pcie-frac 0`, `--adapt-swaps 0`, `STRATA_EXPERT_SLOTS_MAX`, `STRATA_IQ_MT_MIN`,
   `STRATA_SPEC_FIXED`, `STRATA_PREFILL_CPU_SHARE`, `STRATA_PREFILL_HOST_PLAN`) from `config-template-256k-bf16.json`
   and restart the server.
